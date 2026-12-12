@@ -1,6 +1,5 @@
 ﻿; StellarZIP's Windows installer (Inno Setup 6). Built by packaging/windows/build.ps1.
 ; Installs for the current user without asking for administrator rights; "for all users" asks for them.
-; This file is generated once from a script and kept by hand since: edit it directly.
 
 #ifndef SZ_VERSION
   #define SZ_VERSION "0.1.0"
@@ -33,6 +32,11 @@ OutputBaseFilename=StellarZIP-{#SZ_VERSION}-windows-x64-setup
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
+WizardSizePercent=110,110
+WizardImageFile=wizard-164.bmp,wizard-205.bmp,wizard-246.bmp,wizard-328.bmp
+WizardSmallImageFile=wizard-small-55.bmp,wizard-small-68.bmp,wizard-small-82.bmp,wizard-small-110.bmp
+ShowLanguageDialog=no
+LanguageDetectionMethod=uilanguage
 ChangesAssociations=yes
 CloseApplications=yes
 RestartApplications=no
@@ -51,9 +55,31 @@ Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
 english.TaskAssoc=Offer StellarZIP under "Open with" for archives (ZIP, RAR, 7Z, TAR, ISO and more)
 english.TaskMenu=Add StellarZIP to the right-click menu (Add, Compress, Extract)
 english.RunApp=Open StellarZIP
+english.DeleteSettings=Also delete your StellarZIP settings?
 spanish.TaskAssoc=Ofrecer StellarZIP en "Abrir con" para archivos comprimidos (ZIP, RAR, 7Z, TAR, ISO y más)
 spanish.TaskMenu=Añadir StellarZIP al menú contextual (Añadir, Comprimir, Extraer)
 spanish.RunApp=Abrir StellarZIP
+spanish.DeleteSettings=¿Borrar también los ajustes de StellarZIP?
+french.TaskAssoc=Proposer StellarZIP dans « Ouvrir avec » pour les archives (ZIP, RAR, 7Z, TAR, ISO et plus)
+french.TaskMenu=Ajouter StellarZIP au menu contextuel (Ajouter, Compresser, Extraire)
+french.RunApp=Ouvrir StellarZIP
+french.DeleteSettings=Supprimer aussi les réglages de StellarZIP ?
+italian.TaskAssoc=Proponi StellarZIP in "Apri con" per gli archivi (ZIP, RAR, 7Z, TAR, ISO e altri)
+italian.TaskMenu=Aggiungi StellarZIP al menu contestuale (Aggiungi, Comprimi, Estrai)
+italian.RunApp=Apri StellarZIP
+italian.DeleteSettings=Eliminare anche le impostazioni di StellarZIP?
+brazilianportuguese.TaskAssoc=Oferecer o StellarZIP em "Abrir com" para arquivos compactados (ZIP, RAR, 7Z, TAR, ISO e mais)
+brazilianportuguese.TaskMenu=Adicionar o StellarZIP ao menu de contexto (Adicionar, Compactar, Extrair)
+brazilianportuguese.RunApp=Abrir o StellarZIP
+brazilianportuguese.DeleteSettings=Apagar também as configurações do StellarZIP?
+russian.TaskAssoc=Предлагать StellarZIP в «Открыть с помощью» для архивов (ZIP, RAR, 7Z, TAR, ISO и другие)
+russian.TaskMenu=Добавить StellarZIP в контекстное меню (Добавить, Сжать, Извлечь)
+russian.RunApp=Открыть StellarZIP
+russian.DeleteSettings=Удалить также настройки StellarZIP?
+japanese.TaskAssoc=アーカイブ(ZIP、RAR、7Z、TAR、ISO など)の「プログラムから開く」に StellarZIP を表示する
+japanese.TaskMenu=右クリックメニューに StellarZIP を追加する(追加、圧縮、展開)
+japanese.RunApp=StellarZIP を開く
+japanese.DeleteSettings=StellarZIP の設定も削除しますか?
 
 [Tasks]
 Name: "assoc"; Description: "{cm:TaskAssoc}"; GroupDescription: "Windows"
@@ -181,3 +207,18 @@ Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.wim\shell\StellarZI
 
 [Run]
 Filename: "{app}\stellarzip.exe"; Description: "{cm:RunApp}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+// On uninstall, ask whether to remove the settings too (the program's own folder is always removed).
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Dir: String;
+begin
+  if CurUninstallStep = usPostUninstall then
+  begin
+    Dir := ExpandConstant('{userappdata}\StellarZIP');
+    if DirExists(Dir) then
+      if SuppressibleMsgBox(ExpandConstant('{cm:DeleteSettings}'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
+        DelTree(Dir, True, True, True);
+  end;
+end;

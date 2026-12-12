@@ -13,6 +13,9 @@ The first version.
 - Creates ZIP, 7Z, TAR.GZ, TAR.XZ, TAR.BZ2 and TAR.ZST, with four levels; ZIP and 7Z with an AES-256 password.
 - Windows installer (per user or all users) and a portable zip; "Open with" for the archive types and a right-click
   menu: Add to archive, Compress to ZIP or 7Z, Open, Extract here, Extract to a folder.
+- A real settings icon is the only button in the top bar; everything else (new window, sounds, outside programs) lives
+  in Settings.
+- A branded installer in seven languages, with an option to delete the settings when uninstalling.
 - One window per archive; drag and drop; progress with speed and a stop button.
 - Never overwrites by accident, refuses names that climb out of the destination, removes a half-written archive.
 - StellarHub's look: the deep-space sky, glass panels and Orbital sounds.
