@@ -40,7 +40,7 @@ SFX builders, themes, a "favorites" list, repair tools. StellarZIP leaves them o
 - Light above all: a small program, a start in a moment, no web view, no background service.
 - Never overwrite without being told, never extract outside the destination, never leave a half-written file.
 - Streams, not memory: archives bigger than the RAM must work.
-- Nothing is faked: a format that cannot be created does not appear in the list of formats to create; a control that
+- Nothing is faked: a format the program can only read says so (RAR can be opened, never created); a format that cannot be created does not appear in the list of formats to create; a control that
   does nothing does not exist.
 - Writing: sentence case, no ALL-CAPS labels (format names are names, in capitals: ZIP, 7Z), no emojis in the
   interface, no purple gradients.

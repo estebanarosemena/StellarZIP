@@ -43,17 +43,25 @@ password on it, test that it is not damaged.
 
 | | Open and extract | Create | Password |
 | --- | :---: | :---: | :---: |
-| ZIP (Deflate, BZip2, Zstandard) | ✅ | ✅ | ✅ AES-256 |
+| ZIP (Deflate, BZip2, Zstandard), and everything that is a ZIP inside: JAR, APK, DOCX, XLSX, EPUB, CBZ... | ✅ | ✅ | ✅ AES-256 |
 | 7Z | ✅ | ✅ | ✅ AES-256, names hidden |
+| **RAR** (1.3 to 7, also with hidden names) | ✅ | | ✅ open |
 | TAR | ✅ | | |
 | TAR.GZ · TAR.XZ · TAR.BZ2 · TAR.ZST | ✅ | ✅ | |
-| GZ · XZ · BZ2 · ZST (single files) | ✅ | | |
+| GZ · XZ · BZ2 · ZST · Z (single files) | ✅ | | |
+| **CAB** (Microsoft Cabinet) | ✅ | | |
+| **ISO** (ISO 9660 with Joliet and Rock Ridge names) | ✅ | | |
+| LZH / LHA · ARJ · ACE · ARC / PAK · ZOO · HA · SQ · UC2 and other older formats | ✅ | | ✅ where the format has one |
 
 The format is recognised by the file's contents, not by its name, so a `.zip` that is really a `.7z` still opens.
+Everything above is built in: no other program is needed.
 
-More are on their way (see the [roadmap](#-roadmap)): **RAR** (open and extract; the RAR format itself is proprietary,
-so no program but WinRAR can create it), **CAB**, **ISO**, **DMG**, LZH, CPIO, AR, DEB, RPM, SquashFS, and a long tail
-of older formats through an optional 7-Zip download.
+**With [7-Zip](https://www.7-zip.org) installed** (free; StellarZIP finds it by itself and never downloads anything),
+it also opens **DMG**, WIM, VHD, VHDX, VMDK, SquashFS, RPM, DEB, CPIO, CHM, MSI, XAR/PKG, UDF-only disc images and
+more. Without it, StellarZIP says so and where to get it.
+
+**RAR can be opened but not created**: the RAR format is proprietary, so no program but WinRAR can write it. The
+same goes for the other read-only formats. Split archives (`.part1.rar`, `.7z.001`) are not supported yet.
 
 ## 🧭 How it works
 
@@ -113,12 +121,15 @@ only thing it keeps is its settings file. See [PRIVACY.md](PRIVACY.md).
 ## 🛠️ How it's built
 
 - **Rust** and **Slint** (GPL-3.0), with the winit backend and the femtovg GPU renderer.
-- Archives: `zip`, `sevenz-rust2`, `tar`, `flate2`, `xz2`, `bzip2` and `zstd`. No other program is needed.
+- Archives: `zip`, `sevenz-rust2`, `tar`, `flate2`, `xz2`, `bzip2` and `zstd`; `unarc-rs` for RAR, CAB, LZH, ARJ and the older formats; ISO 9660 is read by the program itself. No other program is needed.
 - Sounds with `rodio`; native dialogs with `rfd`; the recycle bin with `trash`.
 - The design system (Orbital, observatory glass) is StellarHub's: see [DESIGN.md](DESIGN.md) and [PRODUCT.md](PRODUCT.md).
 
 ```text
 src/archive.rs     the engine: detect, list, extract, create, test (with tests)
+src/legacy.rs      RAR, CAB, LZH, ARJ, ACE... (read only)
+src/iso.rs         ISO 9660 with Joliet and Rock Ridge (read only)
+src/external.rs    DMG, WIM, VHD... through 7-Zip when it is installed
 src/controller.rs  the window's logic: browsing, jobs, settings, the sky
 src/settings.rs    the shared settings file
 src/sound.rs       the Orbital sounds, embedded in the program
@@ -128,7 +139,8 @@ assets/            fonts, icons and sounds
 
 ## 🗺️ Roadmap
 
-- [ ] RAR, CAB, ISO, DMG and the other read-only formats
+- [x] RAR, CAB, ISO and the classic read-only formats; DMG and others through 7-Zip
+- [ ] Split archives (`.part1.rar`, `.7z.001`)
 - [ ] Add to and delete from an existing archive
 - [ ] Split archives and a recovery record
 - [ ] Windows context menu (classic and Windows 11), file associations, installer and portable build
