@@ -1,0 +1,337 @@
+import { Theme, Sfx } from "theme.slint";
+
+// Dark lit glass: a rim of light on the top edge, an offset shadow, a faint sheen from above.
+export component Glass inherits Rectangle {
+    in property <length> radius: Theme.r-l;
+    in property <bool> solid: false;
+    border-radius: root.radius;
+    border-width: 1px;
+    border-color: Theme.line;
+    background: @linear-gradient(180deg, #121C34F2 0%, #0B1222F2 22%, #0B1222F2 100%);
+    drop-shadow-color: #000000B0;
+    drop-shadow-blur: 38px;
+    drop-shadow-offset-y: 18px;
+    clip: false;
+    // the rim: a 1px light line along the top edge
+    Rectangle {
+        y: 0;
+        x: root.radius * 0.6;
+        width: parent.width - root.radius * 1.2;
+        height: 1px;
+        background: @linear-gradient(90deg, #D6E8FF00 0%, #D6E8FF2E 50%, #D6E8FF00 100%);
+    }
+    @children
+}
+
+export component Icon inherits Image {
+    in property <color> tint: Theme.mute;
+    colorize: tint;
+    image-fit: contain;
+    width: 18px;
+    height: 18px;
+}
+
+export component Btn inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> primary: false;
+    in property <bool> enabled: true;
+    in property <bool> compact: false;
+    in property <bool> danger: false;
+    callback clicked();
+    private property <bool> hov: ta.has-hover && root.enabled;
+    height: root.compact ? 30px : 40px;
+    border-radius: Theme.r-s;
+    opacity: root.enabled ? 1 : 0.42;
+    transform-scale: ta.pressed && root.enabled ? 0.965 : 1;
+    animate transform-scale { duration: Theme.d(110); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    background: root.primary
+        ? (root.hov ? @linear-gradient(180deg, #FF9078, #FF7A66) : @linear-gradient(180deg, #FF8A74, #F26B57))
+        : (root.hov ? Theme.raise3 : Theme.raise2);
+    border-width: root.primary ? 0px : 1px;
+    border-color: root.hov ? Theme.line2 : Theme.line;
+    animate background { duration: Theme.d(140); }
+    HorizontalLayout {
+        padding-left: root.compact ? 11px : 16px;
+        padding-right: root.compact ? 11px : 16px;
+        spacing: 8px;
+        alignment: center;
+        if root.icon.width > 0: Icon {
+            source: root.icon;
+            tint: root.primary ? Theme.on-accent : (root.danger ? Theme.bad : Theme.ink);
+            width: 16px;
+            height: 16px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.text;
+            color: root.primary ? Theme.on-accent : (root.danger ? Theme.bad : Theme.ink);
+            font-size: 13.5px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+        clicked => {
+            Sfx.play(root.primary ? "navigate_click" : "click");
+            root.clicked();
+        }
+        changed has-hover => {
+            if self.has-hover && root.enabled {
+                Sfx.play("hover_soft");
+            }
+        }
+    }
+}
+
+export component IconBtn inherits Rectangle {
+    in property <image> icon;
+    in property <bool> active: false;
+    in property <string> tip;
+    callback clicked();
+    width: 38px;
+    height: 38px;
+    border-radius: Theme.r-s;
+    background: ta.has-hover ? Theme.raise3 : (root.active ? Theme.raise2 : transparent);
+    animate background { duration: Theme.d(140); }
+    transform-scale: ta.pressed ? 0.93 : 1;
+    animate transform-scale { duration: Theme.d(110); }
+    Icon {
+        source: root.icon;
+        tint: root.active || ta.has-hover ? Theme.ink : Theme.mute;
+        width: 18px;
+        height: 18px;
+    }
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            Sfx.play("click");
+            root.clicked();
+        }
+    }
+}
+
+// A choice among a few: pill chips; the chosen one is filled with the coral gradient.
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> on: false;
+    in property <bool> locked: false;
+    callback clicked();
+    height: 32px;
+    border-radius: Theme.r-pill;
+    background: root.on ? @linear-gradient(180deg, #FF8A74, #F26B57) : (ta.has-hover ? Theme.raise3 : Theme.raise2);
+    border-width: root.on ? 0px : 1px;
+    border-color: Theme.line;
+    opacity: root.locked ? 0.4 : 1;
+    animate background { duration: Theme.d(150); }
+    out property <length> pref: lbl.preferred-width + 28px;
+    min-width: root.pref;
+    lbl := Text {
+        text: root.text;
+        color: root.on ? Theme.on-accent : Theme.ink;
+        font-size: 12.5px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        enabled: !root.locked;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            Sfx.play("tab_switch");
+            root.clicked();
+        }
+    }
+}
+
+export component Toggle inherits Rectangle {
+    in-out property <bool> on;
+    callback toggled(bool);
+    width: 40px;
+    height: 22px;
+    border-radius: 11px;
+    background: root.on ? @linear-gradient(180deg, #FF8A74, #F26B57) : Theme.raise3;
+    border-width: root.on ? 0px : 1px;
+    border-color: Theme.line2;
+    animate background { duration: Theme.d(160); }
+    Rectangle {
+        y: 3px;
+        x: root.on ? 21px : 3px;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: root.on ? #FFFFFF : Theme.mute;
+        animate x { duration: Theme.d(190); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    }
+    TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            root.on = !root.on;
+            Sfx.play(root.on ? "toggle_on" : "toggle_off");
+            root.toggled(root.on);
+        }
+    }
+}
+
+export component Slide inherits Rectangle {
+    in-out property <float> value: 0.5;
+    callback moved(float);
+    callback released();
+    height: 22px;
+    min-width: 120px;
+    Rectangle {
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.raise3;
+        Rectangle {
+            x: 0;
+            width: parent.width * root.value;
+            border-radius: 2px;
+            background: @linear-gradient(90deg, #FF7A66, #FF9B7A);
+        }
+    }
+    Rectangle {
+        x: (root.width - 16px) * root.value;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: #FFFFFF;
+        drop-shadow-blur: 6px;
+        drop-shadow-color: #00000066;
+        drop-shadow-offset-y: 2px;
+    }
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        function set(x: length) {
+            root.value = max(0, min(1, (x - 8px) / (root.width - 16px)));
+            root.moved(root.value);
+        }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                self.set(self.mouse-x);
+            }
+            if e.kind == PointerEventKind.up {
+                root.released();
+            }
+        }
+        moved => {
+            if self.pressed {
+                self.set(self.mouse-x);
+            }
+        }
+    }
+}
+
+export component Field inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <bool> password: false;
+    in property <bool> enabled: true;
+    in property <image> icon;
+    callback edited(string);
+    callback accepted(string);
+    height: 38px;
+    border-radius: Theme.r-s;
+    opacity: root.enabled ? 1 : 0.45;
+    background: Theme.raise;
+    border-width: 1px;
+    border-color: ti.has-focus ? Theme.accent2 : Theme.line;
+    animate border-color { duration: Theme.d(140); }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        if root.icon.width > 0: Icon {
+            source: root.icon;
+            tint: Theme.faint;
+            width: 15px;
+            height: 15px;
+            y: (parent.height - self.height) / 2;
+        }
+        Rectangle {
+            ti := TextInput {
+                width: parent.width;
+                height: parent.height;
+                vertical-alignment: center;
+                text <=> root.text;
+                enabled: root.enabled;
+                font-size: 13.5px;
+                color: Theme.ink;
+                input-type: root.password ? InputType.password : InputType.text;
+                selection-background-color: #FF7A6655;
+                selection-foreground-color: Theme.ink;
+                single-line: true;
+                edited => {
+                    root.edited(self.text);
+                }
+                accepted => {
+                    root.accepted(self.text);
+                }
+            }
+            if root.text == "" && !ti.has-focus: Text {
+                text: root.placeholder;
+                color: Theme.faint;
+                font-size: 13.5px;
+                width: parent.width;
+                height: parent.height;
+                horizontal-alignment: left;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+export component Bar inherits Rectangle {
+    in property <float> value: 0;
+    height: 6px;
+    border-radius: 3px;
+    background: Theme.raise3;
+    clip: true;
+    Rectangle {
+        x: 0;
+        width: max(parent.height, parent.width * root.value);
+        border-radius: 3px;
+        background: @linear-gradient(90deg, #FF7A66, #FF9B7A);
+        animate width { duration: Theme.d(120); }
+    }
+}
+
+export component SectionTitle inherits Text {
+    color: Theme.mute;
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+// A settings row: label and a hint on the left, the control on the right.
+export component SetRow inherits Rectangle {
+    in property <string> label;
+    in property <string> hint;
+    height: max(46px, hl.preferred-height + 14px);
+    hl := HorizontalLayout {
+        spacing: 16px;
+        padding-top: 7px;
+        padding-bottom: 7px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.label;
+                color: Theme.ink;
+                font-size: 13.5px;
+                font-weight: 500;
+                wrap: word-wrap;
+            }
+            if root.hint != "": Text {
+                text: root.hint;
+                color: Theme.faint;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+        }
+        @children
+    }
+}

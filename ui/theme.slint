@@ -1,0 +1,99 @@
+// StellarHub's Orbital tokens (deep space, dark). `f` scales every animation: 0 = none, 1 = normal.
+export global Theme {
+    in-out property <float> f: 1.0;
+
+    out property <color> void: #060A14;
+    out property <color> deep: #0B1222;
+    out property <color> raise: #9EBEF00B;
+    out property <color> raise2: #9EBEF016;
+    out property <color> raise3: #9EBEF021;
+    out property <color> line: #AAC8F51B;
+    out property <color> line2: #AAC8F533;
+    out property <color> ink: #E9EEF7;
+    out property <color> mute: #97A3BA;
+    out property <color> faint: #7683A0;
+    in-out property <color> accent: #FF7A66;
+    in-out property <color> accent2: #9ED6FF;
+    out property <color> on-accent: #1C0A06;
+    out property <color> ok: #7FE0B4;
+    out property <color> warn: #F4C26B;
+    out property <color> bad: #FF6B7A;
+    out property <color> acc-soft: #FF7A661F;
+    out property <color> acc-line: #FF7A666B;
+    out property <color> ice-soft: #9ED6FF1A;
+    out property <color> ice-line: #9ED6FF57;
+
+    out property <length> r-l: 22px;
+    out property <length> r-m: 14px;
+    out property <length> r-s: 9px;
+    out property <length> r-xs: 5px;
+    out property <length> r-pill: 999px;
+
+    out property <string> display: "Unbounded";
+    out property <string> text: "Onest";
+
+    // one curve family: arrivals decelerate, controls settle. No overshoot.
+    public pure function d(ms: int) -> duration { return ms * 1ms * f; }
+}
+
+// A hook so Rust can play a sound for a gesture without every component knowing about audio.
+export global Sfx {
+    callback play(string);
+}
+
+export struct Row {
+    name: string,
+    path: string,
+    is-dir: bool,
+    size: string,
+    packed: string,
+    date: string,
+    selected: bool,
+    kind: string,
+}
+
+export struct Pick {
+    name: string,
+    detail: string,
+    is-dir: bool,
+}
+
+export struct Star {
+    x: length,
+    y: length,
+    s: length,
+    o: float,
+    warm: bool,
+}
+
+export struct Crumb {
+    name: string,
+}
+
+// Settings live in Rust (settings.json); this mirrors them for the interface. `changed` writes them back.
+export global Cfg {
+    in-out property <bool> sounds: true;
+    in-out property <float> volume: 0.6;
+    in-out property <bool> sound-ui: true;
+    in-out property <bool> sound-alerts: true;
+    in-out property <bool> sound-tasks: true;
+    in-out property <bool> sound-system: true;
+    in-out property <bool> stars: true;
+    in-out property <int> star-level: 1;
+    in-out property <bool> nebula: true;
+    in-out property <int> intensity: 1;
+    in-out property <bool> lite: false;
+    in-out property <int> overwrite: 0;
+    in-out property <int> dest-mode: 0;
+    in-out property <string> dest-fixed;
+    in-out property <bool> open-after-extract: true;
+    in-out property <bool> open-after-create: false;
+    in-out property <string> format: "ZIP";
+    in-out property <int> level: 2;
+    in-out property <bool> delete-after-create: false;
+    in-out property <bool> remember-window: true;
+    callback changed();
+    callback sample();
+    callback pick-fixed();
+    callback open-url(string);
+}
