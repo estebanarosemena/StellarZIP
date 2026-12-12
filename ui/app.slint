@@ -1,0 +1,1075 @@
+import "../assets/fonts/Onest-Regular.ttf";
+import "../assets/fonts/Onest-Medium.ttf";
+import "../assets/fonts/Onest-SemiBold.ttf";
+import "../assets/fonts/Unbounded-SemiBold.ttf";
+import { ScrollView, ListView } from "std-widgets.slint";
+import { Theme, Sfx, Cfg, Row, Pick, Star, Crumb } from "theme.slint";
+import { Glass, Icon, Btn, IconBtn, Chip, Toggle, Slide, Field, Bar, SectionTitle, SetRow } from "parts.slint";
+import { SettingsPanel } from "settings.slint";
+
+export { Theme, Sfx, Cfg, Row, Pick, Star, Crumb }
+
+component Mark inherits Rectangle {
+    in property <length> size: 22px;
+    width: root.size * 1.5;
+    height: root.size;
+    Rectangle {
+        width: root.size * 0.74;
+        height: root.size * 0.74;
+        border-radius: self.width / 2;
+        background: @radial-gradient(circle, #FF9B86 0%, #FF7A66 70%);
+    }
+    Rectangle {
+        width: root.size * 1.5;
+        height: root.size * 0.46;
+        border-radius: self.height / 2;
+        border-width: 1.6px;
+        border-color: Theme.accent2;
+        transform-rotation: -18deg;
+    }
+}
+
+component KindIcon inherits Rectangle {
+    in property <string> kind;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: root.kind == "dir" ? Theme.acc-soft : Theme.raise2;
+    Icon {
+        width: 17px;
+        height: 17px;
+        tint: root.kind == "dir" ? Theme.accent : Theme.mute;
+        source: root.kind == "dir" ? @image-url("../assets/icons/folder.svg")
+            : root.kind == "archive" ? @image-url("../assets/icons/archive.svg")
+            : root.kind == "image" ? @image-url("../assets/icons/image.svg")
+            : root.kind == "code" ? @image-url("../assets/icons/code.svg")
+            : root.kind == "audio" ? @image-url("../assets/icons/music.svg")
+            : root.kind == "doc" ? @image-url("../assets/icons/doc.svg")
+            : @image-url("../assets/icons/file.svg");
+    }
+}
+
+export component App inherits Window {
+    in property <string> win-title: "StellarZIP";
+    title: root.win-title;
+    preferred-width: 1100px;
+    preferred-height: 700px;
+    min-width: 900px;
+    min-height: 600px;
+    background: Theme.void;
+    default-font-family: "Onest";
+    default-font-size: 13.5px;
+
+    // ---- state the Rust side sets
+    in property <string> mode: "empty"; // empty | archive | create
+    in property <[Star]> stars;
+    in property <bool> dragging: false;
+    in property <string> archive-name;
+    in property <string> archive-meta;
+    in property <string> archive-format;
+    in property <bool> archive-locked: false;
+    in property <[Row]> rows;
+    in property <[Crumb]> crumbs;
+    in property <string> selection-text;
+    in property <string> dest-text;
+    in property <string> filter;
+    in property <int> sort-col: 0;
+    in property <bool> sort-desc: false;
+    in property <[Pick]> picks;
+    in property <string> picks-summary;
+    in-out property <string> out-name;
+    in-out property <string> password;
+    in property <string> out-dir-text;
+    in property <bool> can-password: true;
+    in property <[string]> formats: ["ZIP", "7Z", "TAR.GZ", "TAR.XZ", "TAR.ZST", "TAR.BZ2"];
+    in property <string> format-note;
+    // job
+    in property <string> job: "idle"; // idle | running | done | error
+    in property <string> job-title;
+    in property <string> job-current;
+    in property <float> job-progress;
+    in property <string> job-detail;
+    in property <string> job-result;
+    in property <bool> job-can-show: true;
+    // password prompt, toast, settings
+    in-out property <bool> ask-password: false;
+    in-out property <string> ask-text;
+    in-out property <bool> settings-open: false;
+    in property <string> toast;
+    in property <string> version: "0.1.0";
+    in property <string> data-note;
+
+    callback open-archive();
+    callback add-files();
+    callback add-folder();
+    callback row-clicked(int, bool, bool);
+    callback row-open(int);
+    callback crumb-clicked(int);
+    callback go-up();
+    callback sort-by(int);
+    callback filter-changed(string);
+    callback extract();
+    callback choose-dest();
+    callback test-archive();
+    callback show-archive();
+    callback remove-pick(int);
+    callback create();
+    callback choose-out();
+    callback format-chosen(string);
+    callback level-chosen(int);
+    callback job-cancel();
+    callback job-close();
+    callback job-show();
+    callback password-submit(string);
+    callback reset-settings();
+    callback export-settings();
+    callback import-settings();
+    callback new-window();
+
+    // ---- the sky: nebula glow and the stars, behind everything
+    Rectangle {
+        visible: Cfg.nebula && !Cfg.lite;
+        Rectangle {
+            x: -200px;
+            y: -260px;
+            width: 900px;
+            height: 700px;
+            border-radius: 450px;
+            background: @radial-gradient(circle, #FF7A6616 0%, #FF7A6600 70%);
+        }
+        Rectangle {
+            x: root.width - 600px;
+            y: root.height - 380px;
+            width: 900px;
+            height: 640px;
+            border-radius: 450px;
+            background: @radial-gradient(circle, #5AA8FF16 0%, #5AA8FF00 70%);
+        }
+    }
+    if Cfg.stars: Rectangle {
+        for s in root.stars: Rectangle {
+            x: s.x;
+            y: s.y;
+            width: s.s;
+            height: s.s;
+            border-radius: s.s / 2;
+            opacity: s.o;
+            background: s.warm ? #FFD9CC : #CFE6FF;
+        }
+    }
+
+    // ---- top bar
+    HorizontalLayout {
+        y: 0;
+        height: 58px;
+        padding-left: 22px;
+        padding-right: 14px;
+        spacing: 12px;
+        Rectangle {
+            width: 188px;
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+                Mark {
+                    size: 20px;
+                    y: (parent.height - self.height) / 2;
+                }
+                Text {
+                    text: "StellarZIP";
+                    font-family: Theme.display;
+                    font-size: 15px;
+                    color: Theme.ink;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            Text {
+                text: root.mode == "archive" ? root.archive-name : root.mode == "create" ? @tr("New archive") : "";
+                color: Theme.mute;
+                font-size: 13px;
+                font-weight: 500;
+                overflow: elide;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle {
+            width: 124px;
+            HorizontalLayout {
+                alignment: end;
+                spacing: 4px;
+                IconBtn {
+                    y: (parent.height - self.height) / 2;
+                    icon: @image-url("../assets/icons/plus.svg");
+                    clicked => { root.new-window(); }
+                }
+                IconBtn {
+                    y: (parent.height - self.height) / 2;
+                    icon: Cfg.sounds ? @image-url("../assets/icons/volume.svg") : @image-url("../assets/icons/mute.svg");
+                    clicked => {
+                        Cfg.sounds = !Cfg.sounds;
+                        Cfg.changed();
+                    }
+                }
+                IconBtn {
+                    y: (parent.height - self.height) / 2;
+                    icon: @image-url("../assets/icons/gear.svg");
+                    active: root.settings-open;
+                    clicked => {
+                        root.settings-open = !root.settings-open;
+                        Sfx.play(root.settings-open ? "panel_open" : "panel_close");
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- the pages. All three exist; the active one rises into place, the others are invisible.
+    // EMPTY
+    Rectangle {
+        x: 12px;
+        y: self.active ? 58px : 74px;
+        width: parent.width - 24px;
+        height: parent.height - 70px;
+        property <bool> active: root.mode == "empty";
+        opacity: self.active ? 1 : 0;
+        visible: self.opacity > 0.01;
+        animate opacity { duration: Theme.d(260); easing: cubic-bezier(0.16, 1, 0.3, 1); }
+        animate y { duration: Theme.d(360); easing: cubic-bezier(0.16, 1, 0.3, 1); }
+        Glass {
+            VerticalLayout {
+                alignment: center;
+                spacing: 26px;
+                padding: 40px;
+                VerticalLayout {
+                    spacing: 10px;
+                    Text {
+                        text: @tr("Compress or extract anything");
+                        font-family: Theme.display;
+                        font-size: 28px;
+                        color: Theme.ink;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: @tr("Drop files to make an archive, or an archive to open it. Everything happens on this computer.");
+                        font-size: 14.5px;
+                        color: Theme.mute;
+                        horizontal-alignment: center;
+                    }
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 12px;
+                    Btn {
+                        primary: true;
+                        text: @tr("Add files");
+                        icon: @image-url("../assets/icons/plus.svg");
+                        clicked => { root.add-files(); }
+                    }
+                    Btn {
+                        text: @tr("Open an archive");
+                        icon: @image-url("../assets/icons/folder-open.svg");
+                        clicked => { root.open-archive(); }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: min(620px, parent.width - 80px);
+                        height: 170px;
+                        border-radius: Theme.r-m;
+                        border-width: 1.5px;
+                        border-color: root.dragging ? Theme.accent : Theme.line2;
+                        background: root.dragging ? Theme.acc-soft : Theme.raise;
+                        animate background { duration: Theme.d(180); }
+                        animate border-color { duration: Theme.d(180); }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 10px;
+                            HorizontalLayout {
+                                alignment: center;
+                                Icon {
+                                    source: @image-url("../assets/icons/archive.svg");
+                                    tint: root.dragging ? Theme.accent : Theme.faint;
+                                    width: 34px;
+                                    height: 34px;
+                                }
+                            }
+                            Text {
+                                text: root.dragging ? @tr("Release to continue") : @tr("Drop files or an archive here");
+                                color: root.dragging ? Theme.ink : Theme.mute;
+                                font-size: 14px;
+                                horizontal-alignment: center;
+                            }
+                        }
+                    }
+                }
+                Text {
+                    text: @tr("ZIP · 7Z · TAR · GZ · XZ · BZ2 · ZST");
+                    color: Theme.faint;
+                    font-size: 12.5px;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+
+    // ARCHIVE
+    Rectangle {
+        x: 12px;
+        y: self.active ? 58px : 74px;
+        width: parent.width - 24px;
+        height: parent.height - 70px;
+        property <bool> active: root.mode == "archive";
+        opacity: self.active ? 1 : 0;
+        visible: self.opacity > 0.01;
+        animate opacity { duration: Theme.d(260); easing: cubic-bezier(0.16, 1, 0.3, 1); }
+        animate y { duration: Theme.d(360); easing: cubic-bezier(0.16, 1, 0.3, 1); }
+        Glass {
+            VerticalLayout {
+                // header
+                Rectangle {
+                    height: 84px;
+                    HorizontalLayout {
+                        padding-left: 24px;
+                        padding-right: 20px;
+                        spacing: 14px;
+                        Rectangle {
+                            width: 46px;
+                            Rectangle {
+                                width: 46px;
+                                height: 46px;
+                                border-radius: 13px;
+                                background: Theme.acc-soft;
+                                border-width: 1px;
+                                border-color: Theme.acc-line;
+                                Icon {
+                                    source: @image-url("../assets/icons/archive.svg");
+                                    tint: Theme.accent;
+                                    width: 22px;
+                                    height: 22px;
+                                }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 4px;
+                            horizontal-stretch: 1;
+                            Text {
+                                text: root.archive-name;
+                                font-size: 17px;
+                                font-weight: 600;
+                                color: Theme.ink;
+                                overflow: elide;
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: start;
+                                Rectangle {
+                                    height: 20px;
+                                    width: fmt.preferred-width + 14px;
+                                    border-radius: 10px;
+                                    background: Theme.ice-soft;
+                                    border-width: 1px;
+                                    border-color: Theme.ice-line;
+                                    fmt := Text {
+                                        text: root.archive-format;
+                                        color: Theme.accent2;
+                                        font-size: 11.5px;
+                                        font-weight: 600;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                if root.archive-locked: Rectangle {
+                                    height: 20px;
+                                    width: 78px;
+                                    border-radius: 10px;
+                                    background: #F4C26B1F;
+                                    HorizontalLayout {
+                                        alignment: center;
+                                        spacing: 5px;
+                                        Icon {
+                                            source: @image-url("../assets/icons/lock.svg");
+                                            tint: Theme.warn;
+                                            width: 12px;
+                                            height: 12px;
+                                            y: (parent.height - self.height) / 2;
+                                        }
+                                        Text {
+                                            text: @tr("Locked");
+                                            color: Theme.warn;
+                                            font-size: 11.5px;
+                                            font-weight: 600;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                                Text {
+                                    text: root.archive-meta;
+                                    color: Theme.mute;
+                                    font-size: 12.5px;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                        Rectangle {
+                            width: 440px;
+                            HorizontalLayout {
+                                alignment: end;
+                                spacing: 8px;
+                                Rectangle {
+                                    width: 190px;
+                                    Field {
+                                        y: (parent.height - self.height) / 2;
+                                        height: 34px;
+                                        icon: @image-url("../assets/icons/search.svg");
+                                        placeholder: @tr("Search in archive");
+                                        text: root.filter;
+                                        edited(t) => { root.filter-changed(t); }
+                                    }
+                                }
+                                Btn {
+                                    y: (parent.height - self.height) / 2;
+                                    compact: true;
+                                    text: @tr("Test");
+                                    icon: @image-url("../assets/icons/shield.svg");
+                                    clicked => { root.test-archive(); }
+                                }
+                                Btn {
+                                    y: (parent.height - self.height) / 2;
+                                    compact: true;
+                                    text: @tr("Show");
+                                    icon: @image-url("../assets/icons/folder-open.svg");
+                                    clicked => { root.show-archive(); }
+                                }
+                            }
+                        }
+                    }
+                }
+                Rectangle { height: 1px; background: Theme.line; }
+                // breadcrumb
+                Rectangle {
+                    height: 42px;
+                    HorizontalLayout {
+                        padding-left: 18px;
+                        padding-right: 18px;
+                        spacing: 2px;
+                        alignment: start;
+                        IconBtn {
+                            y: (parent.height - self.height) / 2;
+                            width: 30px;
+                            height: 30px;
+                            icon: @image-url("../assets/icons/up.svg");
+                            clicked => { root.go-up(); }
+                        }
+                        for c[i] in root.crumbs: Rectangle {
+                            width: cl.preferred-width + 30px;
+                            height: 30px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: Theme.r-xs;
+                            background: cta.has-hover ? Theme.raise2 : transparent;
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 6px;
+                                spacing: 4px;
+                                if i > 0: Icon {
+                                    source: @image-url("../assets/icons/chevron.svg");
+                                    tint: Theme.faint;
+                                    width: 11px;
+                                    height: 11px;
+                                    y: (parent.height - self.height) / 2;
+                                }
+                                cl := Text {
+                                    text: c.name;
+                                    color: i == root.crumbs.length - 1 ? Theme.ink : Theme.mute;
+                                    font-size: 13px;
+                                    font-weight: i == root.crumbs.length - 1 ? 600 : 400;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            cta := TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => { root.crumb-clicked(i); }
+                            }
+                        }
+                    }
+                }
+                // column headers (they mirror the row layout: icon, name, size, packed, modified)
+                Rectangle {
+                    height: 30px;
+                    background: Theme.raise;
+                    HorizontalLayout {
+                        padding-left: 66px;
+                        padding-right: 24px;
+                        spacing: 12px;
+                        for h[ci] in [@tr("Name"), @tr("Size"), @tr("Packed"), @tr("Modified")]: Rectangle {
+                            horizontal-stretch: ci == 0 ? 1 : 0;
+                            min-width: ci == 0 ? 0px : (ci == 3 ? 150px : 100px);
+                            max-width: ci == 0 ? 100000px : (ci == 3 ? 150px : 100px);
+                            HorizontalLayout {
+                                alignment: ci == 0 || ci == 3 ? start : end;
+                                spacing: 5px;
+                                Text {
+                                    text: h;
+                                    color: root.sort-col == ci ? Theme.ink : Theme.mute;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                                if root.sort-col == ci: Icon {
+                                    source: @image-url("../assets/icons/up.svg");
+                                    tint: Theme.accent;
+                                    width: 11px;
+                                    height: 11px;
+                                    y: (parent.height - self.height) / 2;
+                                    transform-rotation: root.sort-desc ? 180deg : 0deg;
+                                }
+                            }
+                            TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => { root.sort-by(ci); }
+                            }
+                        }
+                    }
+                }
+                // rows
+                ListView {
+                    vertical-stretch: 1;
+                    for r[i] in root.rows: Rectangle {
+                        height: 42px;
+                        background: r.selected ? Theme.acc-soft : (rta.has-hover ? Theme.raise : transparent);
+                        animate background { duration: Theme.d(100); }
+                        HorizontalLayout {
+                            padding-left: 20px;
+                            padding-right: 24px;
+                            spacing: 12px;
+                            Rectangle {
+                                width: 34px;
+                                KindIcon {
+                                    y: (parent.height - self.height) / 2;
+                                    kind: r.kind;
+                                }
+                            }
+                            Text {
+                                text: r.name;
+                                color: Theme.ink;
+                                font-size: 13.5px;
+                                font-weight: r.is-dir ? 600 : 400;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                            }
+                            Text {
+                                width: 100px;
+                                text: r.size;
+                                color: Theme.mute;
+                                font-size: 12.5px;
+                                horizontal-alignment: right;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                width: 100px;
+                                text: r.packed;
+                                color: Theme.mute;
+                                font-size: 12.5px;
+                                horizontal-alignment: right;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                width: 150px;
+                                text: r.date;
+                                color: Theme.faint;
+                                font-size: 12.5px;
+                                vertical-alignment: center;
+                            }
+                        }
+                        rta := TouchArea {
+                            pointer-event(e) => {
+                                if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                                    root.row-clicked(i, e.modifiers.control || e.modifiers.meta, e.modifiers.shift);
+                                }
+                            }
+                            double-clicked => { root.row-open(i); }
+                        }
+                    }
+                }
+                Rectangle { height: 1px; background: Theme.line; }
+                // footer
+                Rectangle {
+                    height: 72px;
+                    HorizontalLayout {
+                        padding-left: 24px;
+                        padding-right: 20px;
+                        spacing: 14px;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 3px;
+                            horizontal-stretch: 1;
+                            Text {
+                                text: root.selection-text;
+                                color: Theme.mute;
+                                font-size: 12px;
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: start;
+                                Text {
+                                    text: @tr("Extract to");
+                                    color: Theme.faint;
+                                    font-size: 13px;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: root.dest-text;
+                                    color: Theme.ink;
+                                    font-size: 13px;
+                                    font-weight: 500;
+                                    overflow: elide;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                        Btn {
+                            y: (parent.height - self.height) / 2;
+                            text: @tr("Change");
+                            clicked => { root.choose-dest(); }
+                        }
+                        Btn {
+                            y: (parent.height - self.height) / 2;
+                            primary: true;
+                            text: @tr("Extract");
+                            icon: @image-url("../assets/icons/extract.svg");
+                            clicked => { root.extract(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // CREATE
+    Rectangle {
+        x: 12px;
+        y: self.active ? 58px : 74px;
+        width: parent.width - 24px;
+        height: parent.height - 70px;
+        property <bool> active: root.mode == "create";
+        opacity: self.active ? 1 : 0;
+        visible: self.opacity > 0.01;
+        animate opacity { duration: Theme.d(260); easing: cubic-bezier(0.16, 1, 0.3, 1); }
+        animate y { duration: Theme.d(360); easing: cubic-bezier(0.16, 1, 0.3, 1); }
+        HorizontalLayout {
+            spacing: 12px;
+            Glass {
+                VerticalLayout {
+                    Rectangle {
+                        height: 66px;
+                        HorizontalLayout {
+                            padding-left: 24px;
+                            padding-right: 18px;
+                            spacing: 8px;
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                Text {
+                                    text: @tr("Files to add");
+                                    font-size: 17px;
+                                    font-weight: 600;
+                                    color: Theme.ink;
+                                }
+                                Text {
+                                    text: root.picks-summary;
+                                    font-size: 12.5px;
+                                    color: Theme.mute;
+                                }
+                            }
+                            Btn {
+                                y: (parent.height - self.height) / 2;
+                                compact: true;
+                                text: @tr("Files");
+                                icon: @image-url("../assets/icons/plus.svg");
+                                clicked => { root.add-files(); }
+                            }
+                            Btn {
+                                y: (parent.height - self.height) / 2;
+                                compact: true;
+                                text: @tr("Folder");
+                                icon: @image-url("../assets/icons/folder.svg");
+                                clicked => { root.add-folder(); }
+                            }
+                        }
+                    }
+                    Rectangle { height: 1px; background: Theme.line; }
+                    ListView {
+                        vertical-stretch: 1;
+                        for p[i] in root.picks: Rectangle {
+                            height: 48px;
+                            background: pta.has-hover ? Theme.raise : transparent;
+                            HorizontalLayout {
+                                padding-left: 20px;
+                                padding-right: 14px;
+                                spacing: 12px;
+                                Rectangle {
+                                    width: 34px;
+                                    KindIcon {
+                                        y: (parent.height - self.height) / 2;
+                                        kind: p.is-dir ? "dir" : "file";
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    spacing: 1px;
+                                    Text {
+                                        text: p.name;
+                                        color: Theme.ink;
+                                        font-size: 13.5px;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: p.detail;
+                                        color: Theme.faint;
+                                        font-size: 12px;
+                                        overflow: elide;
+                                    }
+                                }
+                                IconBtn {
+                                    y: (parent.height - self.height) / 2;
+                                    width: 32px;
+                                    height: 32px;
+                                    icon: @image-url("../assets/icons/close.svg");
+                                    clicked => { root.remove-pick(i); }
+                                }
+                            }
+                            pta := TouchArea { enabled: false; }
+                        }
+                    }
+                }
+            }
+            Glass {
+                width: 360px;
+                VerticalLayout {
+                    padding: 22px;
+                    spacing: 16px;
+                    VerticalLayout {
+                        spacing: 7px;
+                        alignment: start;
+                        SectionTitle { text: @tr("Name"); }
+                        Field {
+                            text <=> root.out-name;
+                            placeholder: @tr("Archive name");
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 7px;
+                        alignment: start;
+                        SectionTitle { text: @tr("Format"); }
+                        Rectangle {
+                            height: 70px;
+                            for f[i] in root.formats: Chip {
+                                x: Math.mod(i, 3) * (self.width + 7px);
+                                y: Math.floor(i / 3) * 38px;
+                                width: (parent.width - 14px) / 3;
+                                text: f;
+                                on: Cfg.format == f;
+                                clicked => { root.format-chosen(f); }
+                            }
+                        }
+                        Text {
+                            text: root.format-note;
+                            color: Theme.faint;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 7px;
+                        alignment: start;
+                        SectionTitle { text: @tr("Compression"); }
+                        HorizontalLayout {
+                            spacing: 7px;
+                            for l[i] in [@tr("Store"), @tr("Fast"), @tr("Normal"), @tr("Best")]: Chip {
+                                text: l;
+                                on: Cfg.level == i;
+                                clicked => { root.level-chosen(i); }
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 7px;
+                        alignment: start;
+                        SectionTitle { text: @tr("Password"); }
+                        Field {
+                            icon: @image-url("../assets/icons/lock.svg");
+                            password: true;
+                            text <=> root.password;
+                            placeholder: root.can-password ? @tr("No password") : @tr("Not available for this format");
+                            enabled: root.can-password;
+                        }
+                    }
+                    SetRow {
+                        label: @tr("Delete the originals after");
+                        Toggle {
+                            y: (parent.height - self.height) / 2;
+                            on: Cfg.delete-after-create;
+                            toggled(v) => {
+                                Cfg.delete-after-create = v;
+                                Cfg.changed();
+                            }
+                        }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                    VerticalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: root.out-dir-text;
+                            color: Theme.faint;
+                            font-size: 12px;
+                            overflow: elide;
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Btn {
+                                text: @tr("Where");
+                                clicked => { root.choose-out(); }
+                            }
+                            Btn {
+                                horizontal-stretch: 1;
+                                primary: true;
+                                enabled: root.picks.length > 0;
+                                text: @tr("Create archive");
+                                icon: @image-url("../assets/icons/archive.svg");
+                                clicked => { root.create(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- settings drawer
+    Rectangle {
+        visible: root.settings-open || sd.x < root.width;
+        background: root.settings-open ? #03050B99 : transparent;
+        animate background { duration: Theme.d(220); }
+        TouchArea {
+            enabled: root.settings-open;
+            clicked => {
+                root.settings-open = false;
+                Sfx.play("panel_close");
+            }
+        }
+        sd := Rectangle {
+            width: 440px;
+            height: parent.height - 24px;
+            y: 12px;
+            x: root.settings-open ? root.width - 452px : root.width + 20px;
+            animate x { duration: Theme.d(380); easing: cubic-bezier(0.16, 1, 0.3, 1); }
+            TouchArea { }
+            SettingsPanel {
+                version: root.version;
+                data-note: root.data-note;
+                close => {
+                    root.settings-open = false;
+                    Sfx.play("panel_close");
+                }
+                reset => { root.reset-settings(); }
+                export-settings => { root.export-settings(); }
+                import-settings => { root.import-settings(); }
+            }
+        }
+    }
+
+    // ---- a file is being dragged over the window
+    Rectangle {
+        visible: root.dragging && root.mode != "empty";
+        background: #060A14CC;
+        Rectangle {
+            x: 14px;
+            y: 14px;
+            width: parent.width - 28px;
+            height: parent.height - 28px;
+            border-radius: Theme.r-l;
+            border-width: 2px;
+            border-color: Theme.accent;
+            background: Theme.acc-soft;
+            Text {
+                text: @tr("Release to add");
+                font-family: Theme.display;
+                font-size: 22px;
+                color: Theme.ink;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    // ---- job: progress, result, error
+    Rectangle {
+        property <bool> shown: root.job != "idle";
+        visible: self.shown || self.opacity > 0.01;
+        opacity: self.shown ? 1 : 0;
+        animate opacity { duration: Theme.d(200); }
+        background: #03050BB3;
+        TouchArea { }
+        Glass {
+            width: 480px;
+            height: card.preferred-height;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            card := VerticalLayout {
+                padding: 26px;
+                spacing: 16px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    Rectangle {
+                        width: 40px;
+                        height: 40px;
+                        border-radius: 20px;
+                        background: root.job == "error" ? #FF6B7A22 : root.job == "done" ? #7FE0B422 : Theme.acc-soft;
+                        Icon {
+                            source: root.job == "error" ? @image-url("../assets/icons/close.svg") : root.job == "done" ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/archive.svg");
+                            tint: root.job == "error" ? Theme.bad : root.job == "done" ? Theme.ok : Theme.accent;
+                            width: 20px;
+                            height: 20px;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 2px;
+                        Text {
+                            text: root.job-title;
+                            font-size: 16px;
+                            font-weight: 600;
+                            color: Theme.ink;
+                        }
+                        Text {
+                            text: root.job == "running" ? root.job-current : root.job-result;
+                            font-size: 12.5px;
+                            color: root.job == "error" ? Theme.bad : Theme.mute;
+                            overflow: elide;
+                            wrap: root.job == "running" ? no-wrap : word-wrap;
+                        }
+                    }
+                }
+                if root.job == "running": VerticalLayout {
+                    spacing: 8px;
+                    Bar { value: root.job-progress; }
+                    HorizontalLayout {
+                        Text {
+                            text: root.job-detail;
+                            color: Theme.faint;
+                            font-size: 12px;
+                            horizontal-stretch: 1;
+                        }
+                        Text {
+                            text: Math.round(root.job-progress * 100) + " %";
+                            color: Theme.ink;
+                            font-size: 12.5px;
+                            font-weight: 600;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    if root.job == "running": Btn {
+                        text: @tr("Stop");
+                        clicked => { root.job-cancel(); }
+                    }
+                    if root.job != "running": Btn {
+                        text: @tr("Close");
+                        clicked => { root.job-close(); }
+                    }
+                    if root.job == "done" && root.job-can-show: Btn {
+                        primary: true;
+                        text: @tr("Show");
+                        icon: @image-url("../assets/icons/folder-open.svg");
+                        clicked => { root.job-show(); }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- password prompt
+    Rectangle {
+        visible: root.ask-password;
+        background: #03050BB3;
+        TouchArea { }
+        Glass {
+            width: 420px;
+            height: 220px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            VerticalLayout {
+                padding: 26px;
+                spacing: 14px;
+                Text {
+                    text: @tr("This archive is locked");
+                    font-size: 16px;
+                    font-weight: 600;
+                    color: Theme.ink;
+                }
+                Text {
+                    text: @tr("Type its password to continue. It is only used on this computer.");
+                    font-size: 12.5px;
+                    color: Theme.mute;
+                    wrap: word-wrap;
+                }
+                Field {
+                    icon: @image-url("../assets/icons/lock.svg");
+                    password: true;
+                    text <=> root.ask-text;
+                    placeholder: @tr("Password");
+                    accepted(t) => { root.password-submit(t); }
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    Btn {
+                        text: @tr("Cancel");
+                        clicked => {
+                            root.ask-password = false;
+                            root.ask-text = "";
+                        }
+                    }
+                    Btn {
+                        primary: true;
+                        text: @tr("Unlock");
+                        clicked => { root.password-submit(root.ask-text); }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- toast
+    Rectangle {
+        visible: root.toast != "";
+        x: (parent.width - self.width) / 2;
+        y: parent.height - 84px;
+        width: tt.preferred-width + 44px;
+        height: 42px;
+        border-radius: 21px;
+        background: #121C34F2;
+        border-width: 1px;
+        border-color: Theme.line2;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #000000AA;
+        drop-shadow-offset-y: 10px;
+        tt := Text {
+            text: root.toast;
+            color: Theme.ink;
+            font-size: 13px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}

@@ -1,0 +1,332 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Sfx, Cfg } from "theme.slint";
+import { Glass, Icon, Btn, IconBtn, Chip, Toggle, Slide, SectionTitle, SetRow } from "parts.slint";
+
+component Group inherits VerticalLayout {
+    in property <string> title;
+    in property <string> hint;
+    spacing: 4px;
+    padding-bottom: 14px;
+    VerticalLayout {
+        spacing: 3px;
+        padding-bottom: 6px;
+        Text {
+            text: root.title;
+            font-family: Theme.display;
+            font-size: 15px;
+            color: Theme.ink;
+        }
+        if root.hint != "": Text {
+            text: root.hint;
+            font-size: 12.5px;
+            color: Theme.faint;
+            wrap: word-wrap;
+        }
+    }
+    @children
+}
+
+component Rule inherits Rectangle {
+    height: 1px;
+    background: Theme.line;
+}
+
+export component SettingsPanel inherits Glass {
+    in property <string> version;
+    in property <string> data-note;
+    callback close();
+    callback reset();
+    callback export-settings();
+    callback import-settings();
+
+    VerticalLayout {
+        Rectangle {
+            height: 64px;
+            HorizontalLayout {
+                padding-left: 24px;
+                padding-right: 12px;
+                Text {
+                    text: @tr("Settings");
+                    font-family: Theme.display;
+                    font-size: 18px;
+                    color: Theme.ink;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                IconBtn {
+                    y: (parent.height - self.height) / 2;
+                    icon: @image-url("../assets/icons/close.svg");
+                    clicked => { root.close(); }
+                }
+            }
+        }
+        Rule { }
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                padding: 24px;
+                padding-top: 18px;
+                spacing: 10px;
+
+                Group {
+                    title: @tr("Sounds");
+                    hint: @tr("Short, quiet sounds that confirm what you do.");
+                    SetRow {
+                        label: @tr("Sounds");
+                        Toggle {
+                            y: (parent.height - self.height) / 2;
+                            on: Cfg.sounds;
+                            toggled(v) => { Cfg.sounds = v; Cfg.changed(); }
+                        }
+                    }
+                    SetRow {
+                        label: @tr("Volume");
+                        Rectangle {
+                            width: 170px;
+                            Slide {
+                                y: (parent.height - self.height) / 2;
+                                value: Cfg.volume;
+                                moved(v) => { Cfg.volume = v; }
+                                released => { Cfg.changed(); Cfg.sample(); }
+                            }
+                        }
+                    }
+                    SetRow {
+                        label: @tr("Interface");
+                        hint: @tr("Clicks, tabs, menus, panels and switches.");
+                        Toggle { y: (parent.height - self.height) / 2; on: Cfg.sound-ui; toggled(v) => { Cfg.sound-ui = v; Cfg.changed(); } }
+                    }
+                    SetRow {
+                        label: @tr("Notifications");
+                        hint: @tr("Messages, warnings and errors.");
+                        Toggle { y: (parent.height - self.height) / 2; on: Cfg.sound-alerts; toggled(v) => { Cfg.sound-alerts = v; Cfg.changed(); } }
+                    }
+                    SetRow {
+                        label: @tr("Tasks");
+                        hint: @tr("Extracting, creating and testing.");
+                        Toggle { y: (parent.height - self.height) / 2; on: Cfg.sound-tasks; toggled(v) => { Cfg.sound-tasks = v; Cfg.changed(); } }
+                    }
+                    SetRow {
+                        label: @tr("System");
+                        hint: @tr("Opening StellarZIP and finished jobs.");
+                        Toggle { y: (parent.height - self.height) / 2; on: Cfg.sound-system; toggled(v) => { Cfg.sound-system = v; Cfg.changed(); } }
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        Btn {
+                            compact: true;
+                            text: @tr("Play a sample");
+                            clicked => { Cfg.sample(); }
+                        }
+                    }
+                }
+                Rule { }
+
+                Group {
+                    title: @tr("Background");
+                    hint: @tr("The space behind everything.");
+                    SetRow {
+                        label: @tr("Stardust");
+                        hint: @tr("The animated stars.");
+                        Toggle { y: (parent.height - self.height) / 2; on: Cfg.stars; toggled(v) => { Cfg.stars = v; Cfg.changed(); } }
+                    }
+                    SetRow {
+                        label: @tr("Number of stars");
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: end;
+                            for t[i] in [@tr("Few"), @tr("Normal"), @tr("Many")]: Chip {
+                                y: (parent.height - self.height) / 2;
+                                text: t;
+                                on: Cfg.star-level == i;
+                                clicked => { Cfg.star-level = i; Cfg.changed(); }
+                            }
+                        }
+                    }
+                    SetRow {
+                        label: @tr("Nebula");
+                        hint: @tr("The colored glow in the corners.");
+                        Toggle { y: (parent.height - self.height) / 2; on: Cfg.nebula; toggled(v) => { Cfg.nebula = v; Cfg.changed(); } }
+                    }
+                }
+                Rule { }
+
+                Group {
+                    title: @tr("Animation");
+                    hint: @tr("How much the interface moves.");
+                    SetRow {
+                        label: @tr("Intensity");
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: end;
+                            for t[i] in [@tr("Minimum"), @tr("Normal"), @tr("Maximum")]: Chip {
+                                y: (parent.height - self.height) / 2;
+                                text: t;
+                                on: Cfg.intensity == i;
+                                clicked => { Cfg.intensity = i; Cfg.changed(); }
+                            }
+                        }
+                    }
+                    SetRow {
+                        label: @tr("Lighter effects");
+                        hint: @tr("A calmer starfield and no glow, so it stays smooth on any graphics chip.");
+                        Toggle { y: (parent.height - self.height) / 2; on: Cfg.lite; toggled(v) => { Cfg.lite = v; Cfg.changed(); } }
+                    }
+                }
+                Rule { }
+
+                Group {
+                    title: @tr("Extraction");
+                    hint: @tr("Where files go, and what happens to one that is already there.");
+                    SetRow {
+                        label: @tr("A file already exists");
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: end;
+                            for t[i] in [@tr("Rename"), @tr("Replace"), @tr("Skip")]: Chip {
+                                y: (parent.height - self.height) / 2;
+                                text: t;
+                                on: Cfg.overwrite == i;
+                                clicked => { Cfg.overwrite = i; Cfg.changed(); }
+                            }
+                        }
+                    }
+                    SetRow {
+                        label: @tr("Extract into");
+                        hint: Cfg.dest-mode == 0 ? @tr("A folder named like the archive, next to it.") : Cfg.dest-mode == 1 ? @tr("The same folder as the archive.") : (Cfg.dest-fixed == "" ? @tr("None chosen yet") : Cfg.dest-fixed);
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: end;
+                            for t[i] in [@tr("Folder"), @tr("Here"), @tr("Fixed")]: Chip {
+                                y: (parent.height - self.height) / 2;
+                                text: t;
+                                on: Cfg.dest-mode == i;
+                                clicked => {
+                                    Cfg.dest-mode = i;
+                                    Cfg.changed();
+                                    if i == 2 && Cfg.dest-fixed == "" {
+                                        Cfg.pick-fixed();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    SetRow {
+                        label: @tr("Show the folder when it finishes");
+                        Toggle { y: (parent.height - self.height) / 2; on: Cfg.open-after-extract; toggled(v) => { Cfg.open-after-extract = v; Cfg.changed(); } }
+                    }
+                }
+                Rule { }
+
+                Group {
+                    title: @tr("Compression");
+                    hint: @tr("What a new archive starts with. You can change it for each one.");
+                    SetRow {
+                        label: @tr("Format");
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: end;
+                            for t in ["ZIP", "7Z", "TAR.GZ"]: Chip {
+                                y: (parent.height - self.height) / 2;
+                                text: t;
+                                on: Cfg.format == t;
+                                clicked => { Cfg.format = t; Cfg.changed(); }
+                            }
+                        }
+                    }
+                    SetRow {
+                        label: @tr("Level");
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: end;
+                            for t[i] in [@tr("Store"), @tr("Fast"), @tr("Normal"), @tr("Best")]: Chip {
+                                y: (parent.height - self.height) / 2;
+                                text: t;
+                                on: Cfg.level == i;
+                                clicked => { Cfg.level = i; Cfg.changed(); }
+                            }
+                        }
+                    }
+                    SetRow {
+                        label: @tr("Show the archive when it is made");
+                        Toggle { y: (parent.height - self.height) / 2; on: Cfg.open-after-create; toggled(v) => { Cfg.open-after-create = v; Cfg.changed(); } }
+                    }
+                }
+                Rule { }
+
+                Group {
+                    title: @tr("General");
+                    SetRow {
+                        label: @tr("Remember the window");
+                        hint: @tr("It opens the size and in the place you left it.");
+                        Toggle { y: (parent.height - self.height) / 2; on: Cfg.remember-window; toggled(v) => { Cfg.remember-window = v; Cfg.changed(); } }
+                    }
+                }
+                Rule { }
+
+                Group {
+                    title: @tr("Data");
+                    hint: root.data-note;
+                    SetRow {
+                        label: @tr("Export settings");
+                        hint: @tr("A .json file to take them to another computer.");
+                        Btn { y: (parent.height - self.height) / 2; compact: true; text: @tr("Export"); clicked => { root.export-settings(); } }
+                    }
+                    SetRow {
+                        label: @tr("Import settings");
+                        hint: @tr("From a file you exported before.");
+                        Btn { y: (parent.height - self.height) / 2; compact: true; text: @tr("Import"); clicked => { root.import-settings(); } }
+                    }
+                    SetRow {
+                        label: @tr("Reset settings");
+                        hint: @tr("Puts the settings back the way they came.");
+                        Btn { y: (parent.height - self.height) / 2; compact: true; danger: true; text: @tr("Reset"); clicked => { root.reset(); } }
+                    }
+                }
+                Rule { }
+
+                Group {
+                    title: @tr("About");
+                    Text {
+                        text: @tr("StellarZIP {}", root.version);
+                        font-size: 13.5px;
+                        font-weight: 600;
+                        color: Theme.ink;
+                    }
+                    Text {
+                        text: @tr("A light, free alternative to WinRAR, from the Stellar family: open, extract and create archives on your computer, offline.");
+                        font-size: 12.5px;
+                        color: Theme.mute;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: @tr("Created by Esteban Arosemena and Claude. Free software under the GNU GPLv3 license.");
+                        font-size: 12.5px;
+                        color: Theme.mute;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: @tr("Built with Rust and Slint, with the zip, sevenz-rust2, tar, flate2, xz2, bzip2 and zstd crates; Unbounded and Onest fonts (OFL).");
+                        font-size: 12.5px;
+                        color: Theme.faint;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: @tr("Sounds: Orbital, an original set made for StellarHub (CC0). The soft hover sound is based on “UI hover” by unfa on Freesound (CC0). The notification sound is “UI_Single_Set 2_01” by JC Sounds on OpenGameArt (CC BY 4.0).");
+                        font-size: 12.5px;
+                        color: Theme.faint;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        Btn {
+                            compact: true;
+                            text: @tr("Source code");
+                            clicked => { Cfg.open-url("https://github.com/estebanarosemena/StellarZIP"); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
