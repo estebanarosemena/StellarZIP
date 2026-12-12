@@ -87,6 +87,11 @@ impl Format {
         matches!(self, Format::Zip | Format::SevenZ | Format::WinRar)
     }
 
+    /// Whether files can be added to, or deleted from, an archive of this format (the others are read only).
+    pub fn can_modify(self) -> bool {
+        matches!(self, Format::Zip | Format::SevenZ | Format::Tar | Format::TarGz | Format::TarXz | Format::TarBz2 | Format::TarZst)
+    }
+
     /// Not one of the formats read here: the classic ones by their contents, then a disc image, then by extension.
     fn detect_other(path: &Path) -> Option<Format> {
         if let Some(k) = crate::legacy::detect(path) {
@@ -815,6 +820,115 @@ pub fn create(inputs: &[PathBuf], out: &Path, o: &CreateOpts, ctl: &Ctl, progres
     }
 }
 
+/// Adds files (each with the folder inside the archive it goes to) and deletes entries, in an existing archive.
+/// Archives are written in one go, so it is done the safe way: the archive is unpacked into a hidden folder beside it,
+/// changed there, packed again, and only then does the new file replace the old one. Nothing is touched if it fails.
+pub fn modify(
+    path: &Path,
+    fmt: Format,
+    password: Option<&str>,
+    level: Level,
+    add: &[(PathBuf, String)],
+    remove: &[String],
+    ctl: &Ctl,
+    progress: &mut dyn FnMut(Progress),
+) -> Result<Summary, String> {
+    if !fmt.can_modify() {
+        return Err("This format is read only".into());
+    }
+    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let work = parent.join(format!(".stellarzip-edit-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&work);
+    let r = modify_in(&work, path, fmt, password, level, add, remove, ctl, progress);
+    let _ = fs::remove_dir_all(&work);
+    r
+}
+
+#[allow(clippy::too_many_arguments)]
+fn modify_in(
+    work: &Path,
+    path: &Path,
+    fmt: Format,
+    password: Option<&str>,
+    level: Level,
+    add: &[(PathBuf, String)],
+    remove: &[String],
+    ctl: &Ctl,
+    progress: &mut dyn FnMut(Progress),
+) -> Result<Summary, String> {
+    let content = work.join("content");
+    fs::create_dir_all(&content).map_err(es)?;
+    // 1. unpack everything
+    let mut first_total = 1u64;
+    let eo = ExtractOpts { dest: content.clone(), password: password.map(String::from), overwrite: Overwrite::Replace, only: vec![] };
+    extract(path, fmt, &eo, ctl, &mut |p| {
+        first_total = p.total.max(1);
+        progress(Progress { done: p.done, total: p.total.max(1) * 2, current: p.current });
+    })?;
+    // 2. delete what was chosen
+    for r in remove {
+        let rel = r.trim_matches('/');
+        if rel.is_empty() {
+            continue;
+        }
+        let target = safe_join(&content, rel).ok_or_else(|| format!("Bad name: {}", rel))?;
+        if target.is_dir() {
+            fs::remove_dir_all(&target).map_err(es)?;
+        } else if target.exists() {
+            fs::remove_file(&target).map_err(es)?;
+        }
+    }
+    // 3. add what was given, replacing what has the same name
+    for (src, into) in add {
+        let name = src.file_name().ok_or("Bad file name")?.to_string_lossy().to_string();
+        let rel = if into.trim_matches('/').is_empty() { name } else { format!("{}/{}", into.trim_matches('/'), name) };
+        let target = safe_join(&content, &rel).ok_or_else(|| format!("Bad name: {}", rel))?;
+        if let Some(d) = target.parent() {
+            fs::create_dir_all(d).map_err(es)?;
+        }
+        if target.is_dir() {
+            fs::remove_dir_all(&target).map_err(es)?;
+        } else if target.exists() {
+            fs::remove_file(&target).map_err(es)?;
+        }
+        copy_tree(src, &target, ctl).map_err(es)?;
+    }
+    // 4. pack it again, beside the old one
+    let tops: Vec<PathBuf> = {
+        let mut v: Vec<PathBuf> = fs::read_dir(&content).map_err(es)?.filter_map(|e| e.ok()).map(|e| e.path()).collect();
+        v.sort();
+        v
+    };
+    let new = work.join(format!("new.{}", fmt.ext()));
+    let co = CreateOpts { fmt, level, password: if fmt.supports_password() { password.map(String::from) } else { None } };
+    let sum = if tops.is_empty() {
+        return Err("That would leave the archive empty. Delete the archive instead".into());
+    } else {
+        create(&tops, &new, &co, ctl, &mut |p| {
+            let t = p.total.max(1);
+            progress(Progress { done: first_total + p.done * first_total / t, total: first_total * 2, current: p.current });
+        })?
+    };
+    ctl.check().map_err(es)?;
+    // 5. only now does the new file take the old one's place
+    fs::rename(&new, path).or_else(|_| fs::copy(&new, path).map(|_| ())).map_err(es)?;
+    Ok(sum)
+}
+
+fn copy_tree(from: &Path, to: &Path, ctl: &Ctl) -> io::Result<()> {
+    ctl.check()?;
+    if from.is_dir() {
+        fs::create_dir_all(to)?;
+        for e in fs::read_dir(from)? {
+            let e = e?;
+            copy_tree(&e.path(), &to.join(e.file_name()), ctl)?;
+        }
+    } else {
+        fs::copy(from, to)?;
+    }
+    Ok(())
+}
+
 fn create_zip(items: &[Item], out: &Path, o: &CreateOpts, total: u64, ctl: &Ctl, progress: &mut dyn FnMut(Progress)) -> io::Result<()> {
     use zip::write::SimpleFileOptions;
     let mut z = zip::ZipWriter::new(BufWriter::new(File::create(out)?));
@@ -1016,5 +1130,37 @@ mod tests {
         let err = list(&locked, fmt, None).unwrap_err();
         println!("locked without password: {err}");
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn adds_and_deletes_inside_an_archive() {
+        let dir = std::env::temp_dir().join(format!("szip-mod-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("in/sub")).unwrap();
+        fs::write(dir.join("in/a.txt"), "alpha").unwrap();
+        fs::write(dir.join("in/sub/b.txt"), "beta").unwrap();
+        fs::write(dir.join("new.txt"), "fresh").unwrap();
+        for (fmt, pw) in [(Format::Zip, None), (Format::Zip, Some("pw")), (Format::SevenZ, Some("pw")), (Format::TarGz, None), (Format::TarZst, None)] {
+            let out = dir.join(format!("t-{}-{}.{}", fmt.label(), pw.is_some(), fmt.ext()));
+            let co = CreateOpts { fmt, level: Level::Fast, password: pw.map(String::from) };
+            create(&[dir.join("in")], &out, &co, &Ctl::default(), &mut |_| {}).unwrap();
+            modify(&out, fmt, pw, Level::Fast, &[(dir.join("new.txt"), "in/sub".into())], &["in/a.txt".into()], &Ctl::default(), &mut |_| {}).unwrap();
+            let l = list(&out, Format::detect(&out).unwrap(), pw).unwrap();
+            let names: Vec<&str> = l.entries.iter().map(|e| e.path.as_str()).collect();
+            assert!(names.contains(&"in/sub/new.txt"), "{fmt:?} {names:?}");
+            assert!(names.contains(&"in/sub/b.txt"), "{fmt:?} {names:?}");
+            assert!(!names.contains(&"in/a.txt"), "{fmt:?} {names:?}");
+            let x = dir.join(format!("x-{}-{}", fmt.label(), pw.is_some()));
+            let eo = ExtractOpts { dest: x.clone(), password: pw.map(String::from), overwrite: Overwrite::Rename, only: vec![] };
+            extract(&out, Format::detect(&out).unwrap(), &eo, &Ctl::default(), &mut |_| {}).unwrap();
+            assert_eq!(fs::read(x.join("in/sub/new.txt")).unwrap(), b"fresh");
+            assert_eq!(fs::read(x.join("in/sub/b.txt")).unwrap(), b"beta");
+        }
+        // a wrong password leaves the archive as it was
+        let out = dir.join("t-Zip-true.zip");
+        let before = fs::read(&out).unwrap();
+        assert!(modify(&out, Format::Zip, Some("wrong"), Level::Fast, &[], &["in/sub".into()], &Ctl::default(), &mut |_| {}).is_err());
+        assert_eq!(fs::read(&out).unwrap(), before);
+        let _ = fs::remove_dir_all(&dir);
     }
 }
