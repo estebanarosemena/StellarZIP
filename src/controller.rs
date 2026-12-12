@@ -253,6 +253,11 @@ impl Controller {
         c.cfg_to_ui();
         c.apply_look();
         ui.set_version(ss(VERSION));
+        ui.set_can_winget(crate::winget::available());
+        if cfg!(windows) || crate::winrar::find().is_some() {
+            let f: Vec<SharedString> = ["ZIP", "7Z", "RAR", "TAR.GZ", "TAR.XZ", "TAR.ZST", "TAR.BZ2"].iter().map(|x| ss(*x)).collect();
+            ui.set_formats(ModelRc::new(VecModel::from(f)));
+        }
         ui.set_stars(ModelRc::from(c.inner.stars_model.clone()));
         c.restore_window(ui);
         c.start_timers();
@@ -610,6 +615,8 @@ impl Controller {
         });
         let me = self.clone();
         ui.on_password_submit(move |t| me.password_submit(t.to_string()));
+        let me = self.clone();
+        ui.on_tool_install(move |t| me.install_tool(t.as_str()));
 
         let g = ui.global::<Cfg>();
         let me = self.clone();
@@ -731,7 +738,7 @@ impl Controller {
                 } else {
                     if e == crate::external::MISSING {
                         // not an error of the file: the person needs to know what to install
-                        self.toast("This format needs 7-Zip. Install it from 7-zip.org");
+                        self.ui().set_ask_tool(ss("7zip"));
                         self.play("unavailable");
                     } else {
                         self.toast(&format!("Couldn't open it: {}", e));
@@ -740,6 +747,24 @@ impl Controller {
                 }
             }
         }
+    }
+
+    /// Asks winget to install a missing outside program, after the person pressed the button. The download is winget's;
+    /// StellarZIP only starts it and says how it went.
+    fn install_tool(&self, which: &str) {
+        let (id, name) = if which == "winrar" { ("RARLab.WinRAR", "WinRAR") } else { ("7zip.7zip", "7-Zip") };
+        self.toast(&format!("Installing {}...", name));
+        std::thread::spawn(move || {
+            let ok = crate::winget::install(id);
+            let _ = slint::invoke_from_event_loop(move || {
+                CTL.with(|c| {
+                    if let Some(c) = c.borrow().clone() {
+                        c.toast(&if ok { format!("{} is installed. Try again", name) } else { format!("Could not install {}. Install it by hand", name) });
+                        c.play(if ok { "success" } else { "error" });
+                    }
+                });
+            });
+        });
     }
 
     fn ask_password(&self) {
@@ -1403,6 +1428,11 @@ impl Controller {
         let name = name.trim().trim_matches(|c| matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')).to_string();
         let name = if name.is_empty() { "Archive".to_string() } else { name };
         let out = archive::unique_path(&dir.join(format!("{}.{}", name, fmt.ext())));
+        if fmt == Format::WinRar && crate::winrar::find().is_none() {
+            ui.set_ask_tool(ss("winrar"));
+            self.play("unavailable");
+            return;
+        }
         let password = if fmt.supports_password() && !cfg_pw.is_empty() { Some(cfg_pw) } else { None };
         let out2 = out.clone();
         self.run_job("create", "Creating", &file_name(&out), move |ctl, prog| {
@@ -1474,6 +1504,7 @@ fn format_note(f: &str) -> &'static str {
         "TAR.GZ" => "Fast, common on Linux and macOS. No password.",
         "TAR.XZ" => "Very small, but slower. No password.",
         "TAR.ZST" => "Very fast and small. No password.",
+        "RAR" => "Made by your own WinRAR, an outside program: RAR is proprietary. A password hides the names.",
         _ => "No password.",
     }
 }

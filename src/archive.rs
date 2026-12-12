@@ -26,6 +26,8 @@ pub enum Format {
     Iso,
     /// DMG, WIM, VHD, SquashFS, RPM, DEB... through 7-Zip when it is installed (read only, `external.rs`)
     External(u8),
+    /// RAR written by the person's own WinRAR (`winrar.rs`); only ever chosen to create, never detected
+    WinRar,
 }
 
 impl Format {
@@ -45,6 +47,7 @@ impl Format {
             Format::Legacy(k) => k.name().split(' ').next().unwrap_or("?"),
             Format::Iso => "ISO",
             Format::External(i) => crate::external::KINDS[i as usize].1,
+            Format::WinRar => "RAR",
         }
     }
 
@@ -64,6 +67,7 @@ impl Format {
             Format::Legacy(k) => k.extension(),
             Format::Iso => "iso",
             Format::External(i) => crate::external::KINDS[i as usize].0,
+            Format::WinRar => "rar",
         }
     }
 
@@ -72,12 +76,15 @@ impl Format {
         [Format::Zip, Format::SevenZ, Format::TarGz, Format::TarXz, Format::TarZst, Format::TarBz2];
 
     pub fn from_label(s: &str) -> Format {
+        if s == "RAR" && crate::winrar::find().is_some() {
+            return Format::WinRar;
+        }
         Format::CREATE.iter().copied().find(|f| f.label() == s).unwrap_or(Format::Zip)
     }
 
     /// Whether this format can carry a password.
     pub fn supports_password(self) -> bool {
-        matches!(self, Format::Zip | Format::SevenZ)
+        matches!(self, Format::Zip | Format::SevenZ | Format::WinRar)
     }
 
     /// Not one of the formats read here: the classic ones by their contents, then a disc image, then by extension.
@@ -213,6 +220,7 @@ pub fn list(path: &Path, fmt: Format, password: Option<&str>) -> Result<Listing,
         Format::Legacy(k) => crate::legacy::list(path, k, password),
         Format::Iso => crate::iso::list(path).or_else(|e| if crate::external::find().is_some() { crate::external::list(path, password) } else { Err(e) }),
         Format::External(_) => crate::external::list(path, password),
+        Format::WinRar => Err("RAR made by WinRAR is only for creating".into()),
         Format::Gz | Format::Xz | Format::Bz2 | Format::Zst => {
             let stem = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "file".into());
             let packed = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
@@ -525,6 +533,7 @@ pub fn extract(
         Format::Gz | Format::Xz | Format::Bz2 | Format::Zst => extract_single(src, fmt, o, ctl, progress),
         Format::Legacy(k) => crate::legacy::extract(src, k, o, ctl, progress),
         Format::Iso => crate::iso::extract(src, o, ctl, progress).or_else(|e| if e.kind() != io::ErrorKind::Interrupted && crate::external::find().is_some() { crate::external::extract(src, o, ctl, progress) } else { Err(e) }),
+        Format::WinRar => Err(io::Error::other("RAR made by WinRAR is only for creating")),
         Format::External(_) => crate::external::extract(src, o, ctl, progress),
     };
     r.map_err(|e| if e.kind() == io::ErrorKind::Interrupted { "cancelled".to_string() } else { e.to_string() })
@@ -790,6 +799,7 @@ pub fn create(inputs: &[PathBuf], out: &Path, o: &CreateOpts, ctl: &Ctl, progres
         match o.fmt {
             Format::Zip => create_zip(&items, out, o, total, ctl, progress),
             Format::SevenZ => create_7z(&items, out, o, total, ctl, progress),
+            Format::WinRar => crate::winrar::create(inputs, out, o.level, o.password.as_deref(), total, ctl, progress),
             _ => create_tar(&items, out, o, total, ctl, progress),
         }
     })();

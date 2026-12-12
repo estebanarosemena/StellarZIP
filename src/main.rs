@@ -8,6 +8,8 @@ mod controller;
 mod external;
 mod iso;
 mod legacy;
+mod winget;
+mod winrar;
 
 use archive::Format;
 use slint::winit_030::{winit, EventResult, WinitWindowAccessor};

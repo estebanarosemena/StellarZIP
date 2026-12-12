@@ -94,6 +94,9 @@ export component App inherits Window {
     in property <bool> job-can-show: true;
     // password prompt, toast, settings
     in-out property <bool> ask-password: false;
+    // an outside program is missing: "" | "winrar" | "7zip"; the dialog offers to install it with winget
+    in-out property <string> ask-tool: "";
+    in property <bool> can-winget: false;
     in-out property <string> ask-text;
     in-out property <bool> settings-open: false;
     in property <string> toast;
@@ -117,6 +120,7 @@ export component App inherits Window {
     callback create();
     callback choose-out();
     callback format-chosen(string);
+    callback tool-install(string);
     callback level-chosen(int);
     callback job-cancel();
     callback job-close();
@@ -1054,6 +1058,60 @@ export component App inherits Window {
                         primary: true;
                         text: @tr("Unlock");
                         clicked => { root.password-submit(root.ask-text); }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- an outside program is missing
+    Rectangle {
+        visible: root.ask-tool != "";
+        background: #03050BB3;
+        TouchArea { }
+        Glass {
+            width: 460px;
+            height: 250px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            VerticalLayout {
+                padding: 26px;
+                spacing: 14px;
+                Text {
+                    text: root.ask-tool == "winrar" ? @tr("RAR needs WinRAR") : @tr("This format needs 7-Zip");
+                    font-size: 16px;
+                    font-weight: 600;
+                    color: Theme.ink;
+                }
+                Text {
+                    text: root.ask-tool == "winrar"
+                        ? @tr("RAR is a proprietary format: only WinRAR can write it, so StellarZIP asks your own WinRAR to do the work. WinRAR was not found on this computer. It is shareware: free to try, with a reminder when it opens.")
+                        : @tr("DMG, WIM, VHD and a few more formats are opened with 7-Zip, a free program. It was not found on this computer.");
+                    font-size: 12.5px;
+                    color: Theme.mute;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: root.can-winget ? @tr("Windows will download and install it for you with winget.") : @tr("Install it, then try again.");
+                    font-size: 12.5px;
+                    color: Theme.ink;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    Btn {
+                        text: @tr("Not now");
+                        clicked => { root.ask-tool = ""; }
+                    }
+                    Btn {
+                        visible: root.can-winget;
+                        primary: true;
+                        text: @tr("Install with winget");
+                        clicked => {
+                            root.tool-install(root.ask-tool);
+                            root.ask-tool = "";
+                        }
                     }
                 }
             }

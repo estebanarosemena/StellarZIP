@@ -45,7 +45,7 @@ password on it, test that it is not damaged.
 | --- | :---: | :---: | :---: |
 | ZIP (Deflate, BZip2, Zstandard), and everything that is a ZIP inside: JAR, APK, DOCX, XLSX, EPUB, CBZ... | ✅ | ✅ | ✅ AES-256 |
 | 7Z | ✅ | ✅ | ✅ AES-256, names hidden |
-| **RAR** (1.3 to 7, also with hidden names) | ✅ | | ✅ open |
+| **RAR** (1.3 to 7, also with hidden names) | ✅ | ✅ with WinRAR installed | ✅ |
 | TAR | ✅ | | |
 | TAR.GZ · TAR.XZ · TAR.BZ2 · TAR.ZST | ✅ | ✅ | |
 | GZ · XZ · BZ2 · ZST · Z (single files) | ✅ | | |
@@ -60,8 +60,12 @@ Everything above is built in: no other program is needed.
 it also opens **DMG**, WIM, VHD, VHDX, VMDK, SquashFS, RPM, DEB, CPIO, CHM, MSI, XAR/PKG, UDF-only disc images and
 more. Without it, StellarZIP says so and where to get it.
 
-**RAR can be opened but not created**: the RAR format is proprietary, so no program but WinRAR can write it. The
-same goes for the other read-only formats. Split archives (`.part1.rar`, `.7z.001`) are not supported yet.
+**RAR can be opened, and created through your own WinRAR.** The RAR format is proprietary, so nobody but WinRAR can
+write it. If WinRAR is installed, *RAR* appears among the formats and StellarZIP asks WinRAR's command line program to
+make the archive, saying that an outside program does the work. If it is not installed, StellarZIP offers to install it
+with winget (Windows' package manager) when you press a button; the download is winget's, StellarZIP has no network
+code. WinRAR is shareware (free to try). The same button installs 7-Zip when a format needs it. The other
+read-only formats stay read-only. Split archives (`.part1.rar`, `.7z.001`) are not supported yet.
 
 ## 🧭 How it works
 
@@ -100,7 +104,24 @@ Opened from the gear in the top bar, shared by every window and kept in one JSON
 
 ## 🚀 Getting started
 
-From the source (Rust 1.80 or newer; on Windows the Visual Studio Build Tools):
+**Windows** (10 and 11, 64 bit): download from the [releases page](https://github.com/estebanarosemena/StellarZIP/releases):
+
+- `StellarZIP-<version>-windows-x64-setup.exe`, the installer. It installs for you alone without asking for
+  administrator rights (or for all users if you choose to), and lets you pick:
+  - **Open with**: StellarZIP is offered for ZIP, RAR, 7Z, TAR, ISO, CAB and the other archive types.
+  - **The right-click menu**: *Add with StellarZIP* on any file or folder (*Add to archive...*, *Compress to ZIP*,
+    *Compress to 7Z*) and *Extract with StellarZIP* on archives (*Open*, *Extract here*, *Extract to a folder*).
+    Select many files and you still get one window. On Windows 11 it is under *Show more options*.
+  - A desktop icon. Uninstalling removes everything it added, including the menu and the associations.
+- `StellarZIP-<version>-windows-x64-portable.zip`, no installation: unzip it anywhere (a USB stick too). It keeps its
+  settings in a `StellarZIP-data` folder next to the program and writes nothing to the registry.
+
+The installers are not signed yet, so Windows SmartScreen may ask you to confirm ("More info", "Run anyway"). Each
+release lists the SHA-256 checksums in `SHA256SUMS.txt`.
+
+macOS and Linux packages are on the [roadmap](#-roadmap).
+
+**From the source** (Rust 1.80 or newer; on Windows the Visual Studio Build Tools):
 
 ```bash
 git clone https://github.com/estebanarosemena/StellarZIP.git
@@ -108,10 +129,10 @@ cd StellarZIP
 cargo run --release
 ```
 
-Installers for Windows, macOS and Linux, and a portable Windows build, will be published on the
-[releases page](https://github.com/estebanarosemena/StellarZIP/releases). A portable copy keeps its settings in a
-`StellarZIP-data` folder next to the program: put an empty file called `portable` beside the `.exe` to make any copy
-portable.
+To build the Windows packages yourself, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) and run
+`pwsh packaging/windows/build.ps1`. Pushing a tag such as `v0.1.0` makes GitHub Actions build and publish them.
+
+A portable copy is any copy with an empty file called `portable` beside the program.
 
 ## 🔒 Privacy
 
@@ -131,10 +152,13 @@ src/legacy.rs      RAR, CAB, LZH, ARJ, ACE... (read only)
 src/iso.rs         ISO 9660 with Joliet and Rock Ridge (read only)
 src/external.rs    DMG, WIM, VHD... through 7-Zip when it is installed
 src/controller.rs  the window's logic: browsing, jobs, settings, the sky
+src/cli.rs         one window for many files chosen in Explorer
 src/settings.rs    the shared settings file
 src/sound.rs       the Orbital sounds, embedded in the program
 ui/                the Slint interface
 assets/            fonts, icons and sounds
+packaging/         the Windows installer and portable build
+tools/             scripts that draw the icon
 ```
 
 ## 🗺️ Roadmap
@@ -143,7 +167,8 @@ assets/            fonts, icons and sounds
 - [ ] Split archives (`.part1.rar`, `.7z.001`)
 - [ ] Add to and delete from an existing archive
 - [ ] Split archives and a recovery record
-- [ ] Windows context menu (classic and Windows 11), file associations, installer and portable build
+- [x] Windows installer, portable build, file associations and the classic right-click menu
+- [ ] The Windows 11 right-click menu (it needs a signed package) and code signing
 - [ ] macOS and Linux packages
 - [ ] The eight languages of the other Stellar apps
 - [ ] Light mode and the three themes
