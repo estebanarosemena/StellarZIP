@@ -1,0 +1,19 @@
+# Rust build output
+/target/
+
+# editors and system
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# local data and development captures
+*.log
+*.rgba
+
+# installers and packages built from this repo
+/dist/
+
+.claude/worktrees/
+__pycache__/
