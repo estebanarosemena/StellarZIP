@@ -1,0 +1,146 @@
+<div align="center">
+
+# 🪐 StellarZIP
+
+**A very light, free alternative to WinRAR.**
+Open, extract and create archives in a calm window of their own. No trial, no nag screen, no account, nothing leaves your computer.
+
+[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-FF7A66.svg)](LICENSE)
+![Windows | macOS | Linux](https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-9ED6FF.svg)
+![Rust + Slint](https://img.shields.io/badge/Rust-Slint-F4C26B.svg)
+
+</div>
+
+## 📑 Contents
+
+- [What it is](#-what-it-is)
+- [Formats](#-formats)
+- [How it works](#-how-it-works)
+- [Settings](#-settings)
+- [Getting started](#-getting-started)
+- [Privacy](#-privacy)
+- [How it's built](#-how-its-built)
+- [Roadmap](#-roadmap)
+- [License and credits](#-license-and-credits)
+
+## ✨ What it is
+
+StellarZIP is the archive side of the Stellar family, next to [StellarHub](https://github.com/estebanarosemena/StellarHub),
+[StellarVisor](https://github.com/estebanarosemena/StellarVisor) and
+[StellarConvert](https://github.com/estebanarosemena/StellarConvert). It does what people actually use WinRAR for, and
+leaves out the rest: open an archive, see what is inside, extract all of it or a few files, make a new archive, put a
+password on it, test that it is not damaged.
+
+- **One window per archive.** Like WinRAR, every instance is independent: double-click an archive and it opens in its
+  own window; drop files on the program and a new window makes the archive. There is no file browser to wander around in.
+- **Completely free.** GPLv3, no trial period, no registration, no upsell.
+- **It has the Stellar look**: the same deep-space palette, starfield, glass panels, curves and sounds as the other
+  three, with the same settings.
+- **Fast and small.** Rust, drawn by [Slint](https://slint.dev) on the GPU (a software renderer is the fallback), and
+  every archive is read and written in a stream: a 20 GB archive does not need 20 GB of memory.
+
+## 📦 Formats
+
+| | Open and extract | Create | Password |
+| --- | :---: | :---: | :---: |
+| ZIP (Deflate, BZip2, Zstandard) | ✅ | ✅ | ✅ AES-256 |
+| 7Z | ✅ | ✅ | ✅ AES-256, names hidden |
+| TAR | ✅ | | |
+| TAR.GZ · TAR.XZ · TAR.BZ2 · TAR.ZST | ✅ | ✅ | |
+| GZ · XZ · BZ2 · ZST (single files) | ✅ | | |
+
+The format is recognised by the file's contents, not by its name, so a `.zip` that is really a `.7z` still opens.
+
+More are on their way (see the [roadmap](#-roadmap)): **RAR** (open and extract; the RAR format itself is proprietary,
+so no program but WinRAR can create it), **CAB**, **ISO**, **DMG**, LZH, CPIO, AR, DEB, RPM, SquashFS, and a long tail
+of older formats through an optional 7-Zip download.
+
+## 🧭 How it works
+
+- **Open**: double-click an archive, or drop it on the window. The list shows folders and files with their size,
+  packed size and date; you can sort, search inside the archive, select several files, and double-click a file to open
+  it with the program that handles it.
+- **Extract**: all of it, or just what you selected. The default is a folder named like the archive next to it, or
+  directly next to it when the archive already has a single folder inside. Files that exist are never replaced by
+  accident: the new one gets a number (or replace and skip, if you prefer).
+- **Create**: drop files and folders, choose the format, the level (Store, Fast, Normal, Best) and a password, and
+  press the button. An archive that already exists is never overwritten, and a half-written one is removed if you stop.
+- **Test**: reads every file in the archive and tells you if something is damaged.
+- **Safe by default**: names that try to climb out of the destination (`../`) are refused.
+
+Command line, for the context menu and scripts:
+
+```text
+stellarzip archive.zip                  open it
+stellarzip --add file1 folder2 ...      new archive from these
+stellarzip --extract-here archive.zip   extract next to the archive
+```
+
+## ⚙️ Settings
+
+Opened from the gear in the top bar, shared by every window and kept in one JSON file you can export and import:
+
+| Section | What you can change |
+| --- | --- |
+| **Sounds** | all sounds, volume, and four groups: interface, notifications, tasks, system |
+| **Background** | the stars, how many, the nebula |
+| **Animation** | intensity (minimum, normal, maximum), lighter effects |
+| **Extraction** | what to do with a file that exists, where files go, show the folder when done |
+| **Compression** | the starting format and level, show the new archive when it is made |
+| **General** | remember the window |
+| **Data** | export, import and reset settings |
+
+## 🚀 Getting started
+
+From the source (Rust 1.80 or newer; on Windows the Visual Studio Build Tools):
+
+```bash
+git clone https://github.com/estebanarosemena/StellarZIP.git
+cd StellarZIP
+cargo run --release
+```
+
+Installers for Windows, macOS and Linux, and a portable Windows build, will be published on the
+[releases page](https://github.com/estebanarosemena/StellarZIP/releases). A portable copy keeps its settings in a
+`StellarZIP-data` folder next to the program: put an empty file called `portable` beside the `.exe` to make any copy
+portable.
+
+## 🔒 Privacy
+
+StellarZIP has no account, no telemetry and no network code at all: archives are processed on your computer and the
+only thing it keeps is its settings file. See [PRIVACY.md](PRIVACY.md).
+
+## 🛠️ How it's built
+
+- **Rust** and **Slint** (GPL-3.0), with the winit backend and the femtovg GPU renderer.
+- Archives: `zip`, `sevenz-rust2`, `tar`, `flate2`, `xz2`, `bzip2` and `zstd`. No other program is needed.
+- Sounds with `rodio`; native dialogs with `rfd`; the recycle bin with `trash`.
+- The design system (Orbital, observatory glass) is StellarHub's: see [DESIGN.md](DESIGN.md) and [PRODUCT.md](PRODUCT.md).
+
+```text
+src/archive.rs     the engine: detect, list, extract, create, test (with tests)
+src/controller.rs  the window's logic: browsing, jobs, settings, the sky
+src/settings.rs    the shared settings file
+src/sound.rs       the Orbital sounds, embedded in the program
+ui/                the Slint interface
+assets/            fonts, icons and sounds
+```
+
+## 🗺️ Roadmap
+
+- [ ] RAR, CAB, ISO, DMG and the other read-only formats
+- [ ] Add to and delete from an existing archive
+- [ ] Split archives and a recovery record
+- [ ] Windows context menu (classic and Windows 11), file associations, installer and portable build
+- [ ] macOS and Linux packages
+- [ ] The eight languages of the other Stellar apps
+- [ ] Light mode and the three themes
+- [ ] Updates from GitHub, as the other apps
+
+## 📜 License and credits
+
+Free software under the **GNU GPLv3** license (see [LICENSE](LICENSE)). Created by Esteban Arosemena and Claude.
+
+Unbounded and Onest fonts (SIL OFL). Sounds: *Orbital*, an original set made for StellarHub (CC0); the soft hover
+sound is based on "UI hover" by unfa on Freesound (CC0); the notification sound is "UI_Single_Set 2_01" from "UI Utility
+Pack Vol 1" by JC Sounds on OpenGameArt (CC BY 4.0).
