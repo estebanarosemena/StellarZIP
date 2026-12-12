@@ -3,6 +3,7 @@
 mod archive;
 mod settings;
 mod sound;
+mod cli;
 mod controller;
 mod external;
 mod iso;
@@ -20,26 +21,64 @@ slint::include_modules!();
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// What the program was asked to do when it started (a double click, a context menu, a drag on the icon).
-enum Launch {
+pub enum Launch {
     Empty,
     Archive(PathBuf),
+    /// Extract next to the archive, as the context menu's "Extract here"
     ExtractHere(PathBuf),
+    /// Extract into a folder named like the archive, as "Extract to a folder"
+    ExtractFolder(PathBuf),
     Create(Vec<PathBuf>),
+    /// Make the archive at once in this format, as "Compress to ZIP"
+    Quick(Format, Vec<PathBuf>),
 }
 
+/// stellarzip [paths]            open an archive, or make one from the files
+/// stellarzip --add [--collect] paths
+/// stellarzip --quick ZIP [--collect] paths
+/// stellarzip --extract-here archive | --extract-folder archive
 fn parse_args() -> Launch {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() {
         return Launch::Empty;
     }
-    if args[0] == "--extract-here" {
-        return args.get(1).map(|p| Launch::ExtractHere(PathBuf::from(p))).unwrap_or(Launch::Empty);
+    let mode = args[0].clone();
+    if mode == "--extract-here" || mode == "--extract-folder" {
+        return match args.get(1).map(PathBuf::from).filter(|p| p.is_file()) {
+            Some(p) if mode == "--extract-here" => Launch::ExtractHere(p),
+            Some(p) => Launch::ExtractFolder(p),
+            None => Launch::Empty,
+        };
     }
-    let (add, rest) = if args[0] == "--add" { (true, &args[1..]) } else { (false, &args[..]) };
-    let paths: Vec<PathBuf> = rest.iter().map(PathBuf::from).filter(|p| p.exists()).collect();
-    match paths.len() {
-        0 => Launch::Empty,
-        1 if !add && paths[0].is_file() && Format::detect(&paths[0]).is_some() => Launch::Archive(paths[0].clone()),
+    let mut quick: Option<Format> = None;
+    let mut add = false;
+    if mode == "--add" {
+        add = true;
+        args.remove(0);
+    } else if mode == "--quick" && args.len() > 1 {
+        quick = Some(Format::from_label(&args[1].to_ascii_uppercase()));
+        args.drain(0..2);
+    }
+    let collect = args.first().is_some_and(|a| a == "--collect");
+    if collect {
+        args.remove(0);
+    }
+    let mut paths: Vec<PathBuf> = args.iter().map(PathBuf::from).filter(|p| p.exists()).collect();
+    if collect {
+        // one window for everything the person selected; the other processes leave
+        let key = match quick {
+            Some(f) => format!("quick-{}", f.label()),
+            None => "add".to_string(),
+        };
+        match cli::collect(paths, &key) {
+            Some(all) => paths = all,
+            None => std::process::exit(0),
+        }
+    }
+    match (quick, paths.len()) {
+        (_, 0) => Launch::Empty,
+        (Some(f), _) => Launch::Quick(f, paths),
+        (None, 1) if !add && paths[0].is_file() && Format::detect(&paths[0]).is_some() => Launch::Archive(paths[0].clone()),
         _ => Launch::Create(paths),
     }
 }

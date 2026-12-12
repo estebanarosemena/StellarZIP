@@ -70,6 +70,7 @@ struct State {
     out_dir: Option<PathBuf>,
     // jobs
     job: Option<Ctl>,
+    fmt_override: Option<Format>,
     job_kind: &'static str,
     show: Option<PathBuf>,
     temp_dirs: Vec<PathBuf>,
@@ -229,6 +230,7 @@ impl Controller {
             picks: vec![],
             out_dir: None,
             job: None,
+            fmt_override: None,
             job_kind: "",
             show: None,
             temp_dirs: vec![],
@@ -297,7 +299,20 @@ impl Controller {
                     self.extract();
                 }
             }
+            Launch::ExtractFolder(p) => {
+                self.load_archive(p, None);
+                if self.st().mode == Mode::Archive {
+                    let dest = Self::dest_for_mode(&self.st(), "folder"); // asked for a folder, whatever the setting says
+                    self.st().dest = Some(dest);
+                    self.extract();
+                }
+            }
             Launch::Create(files) => self.add_picks(files),
+            Launch::Quick(fmt, files) => {
+                self.st().fmt_override = Some(fmt);
+                self.add_picks(files);
+                self.create();
+            }
         }
     }
 
@@ -781,9 +796,13 @@ impl Controller {
     }
 
     fn default_dest(s: &State) -> PathBuf {
+        Self::dest_for_mode(s, &s.cfg.dest_mode)
+    }
+
+    fn dest_for_mode(s: &State, mode: &str) -> PathBuf {
         let parent = s.path.parent().map(|p| p.to_path_buf()).unwrap_or_default();
         let single = matches!(s.fmt, Format::Gz | Format::Xz | Format::Bz2 | Format::Zst);
-        match s.cfg.dest_mode.as_str() {
+        match mode {
             "here" => parent,
             "fixed" if !s.cfg.dest_fixed.is_empty() => PathBuf::from(&s.cfg.dest_fixed),
             _ if single || single_root(&s.listing) => parent,
@@ -1371,7 +1390,7 @@ impl Controller {
             (
                 s.picks.clone(),
                 s.out_dir.clone().unwrap_or_default(),
-                Format::from_label(&s.cfg.format),
+                s.fmt_override.unwrap_or_else(|| Format::from_label(&s.cfg.format)),
                 Level::from_index(s.cfg.level),
                 s.cfg.delete_after_create,
                 ui.get_password().to_string(),
