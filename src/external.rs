@@ -255,4 +255,27 @@ Encrypted = +
         assert_eq!(kind_for(Path::new("a/b/Disk.DMG")).map(|i| KINDS[i as usize].1), Some("DMG"));
         assert!(kind_for(Path::new("notes.txt")).is_none());
     }
+
+    /// Runs only where 7-Zip is installed (or STELLARZIP_7Z points to it); elsewhere it says it skipped.
+    #[test]
+    fn works_with_a_real_7zip() {
+        if find().is_none() {
+            println!("skipped: 7-Zip is not installed");
+            return;
+        }
+        let fx = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sample.cab");
+        let l = list(&fx, None).expect("list");
+        assert!(l.entries.iter().any(|e| e.path == "proj/sub/deep/c.md" && !e.is_dir && e.size == 6), "{:?}", l.entries);
+        let dest = std::env::temp_dir().join(format!("szip-7z-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dest);
+        let o = ExtractOpts { dest: dest.clone(), password: None, overwrite: Overwrite::Rename, only: vec!["proj/sub".into()] };
+        let mut last = 0;
+        let sum = extract(&fx, &o, &Ctl::default(), &mut |p| last = p.done).expect("extract");
+        assert_eq!(std::fs::read(dest.join("proj/sub/deep/c.md")).unwrap(), b"# deep");
+        assert!(!dest.join("proj/a.txt").exists());
+        assert_eq!(sum.files, 2);
+        assert!(last > 0);
+        let _ = std::fs::remove_dir_all(&dest);
+        println!("ok 7-Zip: {}", find().unwrap().display());
+    }
 }
