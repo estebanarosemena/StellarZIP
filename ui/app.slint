@@ -97,6 +97,8 @@ export component App inherits Window {
     // an outside program is missing: "" | "winrar" | "7zip"; the dialog offers to install it with winget
     in-out property <string> ask-tool: "";
     in property <bool> can-winget: false;
+    in property <bool> has-winrar: false;
+    in property <bool> has-7zip: false;
     in-out property <string> ask-text;
     in-out property <bool> settings-open: false;
     in property <string> toast;
@@ -205,19 +207,6 @@ export component App inherits Window {
             HorizontalLayout {
                 alignment: end;
                 spacing: 4px;
-                IconBtn {
-                    y: (parent.height - self.height) / 2;
-                    icon: @image-url("../assets/icons/plus.svg");
-                    clicked => { root.new-window(); }
-                }
-                IconBtn {
-                    y: (parent.height - self.height) / 2;
-                    icon: Cfg.sounds ? @image-url("../assets/icons/volume.svg") : @image-url("../assets/icons/mute.svg");
-                    clicked => {
-                        Cfg.sounds = !Cfg.sounds;
-                        Cfg.changed();
-                    }
-                }
                 IconBtn {
                     y: (parent.height - self.height) / 2;
                     icon: @image-url("../assets/icons/gear.svg");
@@ -889,6 +878,11 @@ export component App inherits Window {
             SettingsPanel {
                 version: root.version;
                 data-note: root.data-note;
+                has-winrar: root.has-winrar;
+                has-7zip: root.has-7zip;
+                can-winget: root.can-winget;
+                new-window => { root.new-window(); }
+                install-tool(t) => { root.tool-install(t); }
                 close => {
                     root.settings-open = false;
                     Sfx.play("panel_close");

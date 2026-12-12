@@ -254,6 +254,8 @@ impl Controller {
         c.apply_look();
         ui.set_version(ss(VERSION));
         ui.set_can_winget(crate::winget::available());
+        ui.set_has_winrar(crate::winrar::find().is_some());
+        ui.set_has_7zip(crate::external::find().is_some());
         if cfg!(windows) || crate::winrar::find().is_some() {
             let f: Vec<SharedString> = ["ZIP", "7Z", "RAR", "TAR.GZ", "TAR.XZ", "TAR.ZST", "TAR.BZ2"].iter().map(|x| ss(*x)).collect();
             ui.set_formats(ModelRc::new(VecModel::from(f)));
@@ -759,6 +761,10 @@ impl Controller {
             let _ = slint::invoke_from_event_loop(move || {
                 CTL.with(|c| {
                     if let Some(c) = c.borrow().clone() {
+                        if let Some(ui) = c.inner.ui.upgrade() {
+                            ui.set_has_winrar(crate::winrar::find().is_some());
+                            ui.set_has_7zip(crate::external::find().is_some());
+                        }
                         c.toast(&if ok { format!("{} is installed. Try again", name) } else { format!("Could not install {}. Install it by hand", name) });
                         c.play(if ok { "success" } else { "error" });
                     }

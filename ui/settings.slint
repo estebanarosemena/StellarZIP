@@ -34,6 +34,11 @@ component Rule inherits Rectangle {
 export component SettingsPanel inherits Glass {
     in property <string> version;
     in property <string> data-note;
+    in property <bool> has-winrar;
+    in property <bool> has-7zip;
+    in property <bool> can-winget;
+    callback new-window();
+    callback install-tool(string);
     callback close();
     callback reset();
     callback export-settings();
@@ -257,9 +262,42 @@ export component SettingsPanel inherits Glass {
                 Group {
                     title: @tr("General");
                     SetRow {
+                        label: @tr("New window");
+                        hint: @tr("Every window is its own, like a new program.");
+                        Btn { y: (parent.height - self.height) / 2; compact: true; text: @tr("Open"); clicked => { root.new-window(); } }
+                    }
+                    SetRow {
                         label: @tr("Remember the window");
                         hint: @tr("It opens the size and in the place you left it.");
                         Toggle { y: (parent.height - self.height) / 2; on: Cfg.remember-window; toggled(v) => { Cfg.remember-window = v; Cfg.changed(); } }
+                    }
+                }
+                Rule { }
+
+                Group {
+                    title: @tr("Outside programs");
+                    hint: @tr("StellarZIP never bundles or downloads them. Windows installs them for you only if you press the button.");
+                    SetRow {
+                        label: @tr("WinRAR");
+                        hint: root.has-winrar ? @tr("Found. It makes the RAR archives.") : @tr("Not found. Needed only to create RAR.");
+                        Btn {
+                            y: (parent.height - self.height) / 2;
+                            compact: true;
+                            visible: !root.has-winrar && root.can-winget;
+                            text: @tr("Install");
+                            clicked => { root.install-tool("winrar"); }
+                        }
+                    }
+                    SetRow {
+                        label: @tr("7-Zip");
+                        hint: root.has-7zip ? @tr("Found. It opens DMG, WIM, VHD and more.") : @tr("Not found. Needed only for DMG, WIM, VHD and more.");
+                        Btn {
+                            y: (parent.height - self.height) / 2;
+                            compact: true;
+                            visible: !root.has-7zip && root.can-winget;
+                            text: @tr("Install");
+                            clicked => { root.install-tool("7zip"); }
+                        }
                     }
                 }
                 Rule { }
