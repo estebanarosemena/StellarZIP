@@ -16,6 +16,8 @@ The first version.
 - A real settings icon is the only button in the top bar; everything else (new window, sounds, outside programs) lives
   in Settings.
 - A branded installer in seven languages, with an option to delete the settings when uninstalling.
+- Adds files to, and deletes entries from, ZIP, 7Z and TAR archives (drop files on the window, or Add and Delete).
+  The archive is rewritten safely: nothing changes unless it all works.
 - One window per archive; drag and drop; progress with speed and a stop button.
 - Never overwrites by accident, refuses names that climb out of the destination, removes a half-written archive.
 - StellarHub's look: the deep-space sky, glass panels and Orbital sounds.

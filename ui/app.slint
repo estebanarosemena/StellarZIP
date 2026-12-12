@@ -72,6 +72,10 @@ export component App inherits Window {
     in property <[Row]> rows;
     in property <[Crumb]> crumbs;
     in property <string> selection-text;
+    in property <bool> can-modify: false;
+    in property <bool> has-selection: false;
+    in-out property <bool> ask-delete: false;
+    in property <string> delete-text;
     in property <string> dest-text;
     in property <string> filter;
     in property <int> sort-col: 0;
@@ -117,6 +121,9 @@ export component App inherits Window {
     callback extract();
     callback choose-dest();
     callback test-archive();
+    callback archive-add();
+    callback archive-delete();
+    callback delete-confirmed();
     callback show-archive();
     callback remove-pick(int);
     callback create();
@@ -420,7 +427,7 @@ export component App inherits Window {
                             }
                         }
                         Rectangle {
-                            width: 440px;
+                            width: root.can-modify ? 600px : 440px;
                             HorizontalLayout {
                                 alignment: end;
                                 spacing: 8px;
@@ -434,6 +441,21 @@ export component App inherits Window {
                                         text: root.filter;
                                         edited(t) => { root.filter-changed(t); }
                                     }
+                                }
+                                if root.can-modify: Btn {
+                                    y: (parent.height - self.height) / 2;
+                                    compact: true;
+                                    text: @tr("Add");
+                                    icon: @image-url("../assets/icons/plus.svg");
+                                    clicked => { root.archive-add(); }
+                                }
+                                if root.can-modify && root.has-selection: Btn {
+                                    y: (parent.height - self.height) / 2;
+                                    compact: true;
+                                    danger: true;
+                                    text: @tr("Delete");
+                                    icon: @image-url("../assets/icons/trash.svg");
+                                    clicked => { root.archive-delete(); }
                                 }
                                 Btn {
                                     y: (parent.height - self.height) / 2;
@@ -908,7 +930,7 @@ export component App inherits Window {
             border-color: Theme.accent;
             background: Theme.acc-soft;
             Text {
-                text: @tr("Release to add");
+                text: root.can-modify && root.mode == "archive" ? @tr("Release to add to the archive") : @tr("Release to add");
                 font-family: Theme.display;
                 font-size: 22px;
                 color: Theme.ink;
@@ -1052,6 +1074,52 @@ export component App inherits Window {
                         primary: true;
                         text: @tr("Unlock");
                         clicked => { root.password-submit(root.ask-text); }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- confirm deleting from the archive
+    Rectangle {
+        visible: root.ask-delete;
+        background: #03050BB3;
+        TouchArea { }
+        Glass {
+            width: 440px;
+            height: 200px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            VerticalLayout {
+                padding: 26px;
+                spacing: 14px;
+                Text {
+                    text: root.delete-text;
+                    font-size: 16px;
+                    font-weight: 600;
+                    color: Theme.ink;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: @tr("The archive is written again without them. This cannot be undone.");
+                    font-size: 12.5px;
+                    color: Theme.mute;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    Btn {
+                        text: @tr("Cancel");
+                        clicked => { root.ask-delete = false; }
+                    }
+                    Btn {
+                        danger: true;
+                        text: @tr("Delete");
+                        clicked => {
+                            root.ask-delete = false;
+                            root.delete-confirmed();
+                        }
                     }
                 }
             }

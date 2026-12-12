@@ -29,6 +29,7 @@ enum Pending {
     Relist,
     Extract,
     Test,
+    Edit,
 }
 
 struct ViewRow {
@@ -65,6 +66,8 @@ struct State {
     password: Option<String>,
     dest: Option<PathBuf>,
     pending: Pending,
+    /// What a locked archive's edit was going to do, kept while the password is asked: (files to add, entries to delete)
+    edit: Option<(Vec<(PathBuf, String)>, Vec<String>)>,
     // a new archive
     picks: Vec<PathBuf>,
     out_dir: Option<PathBuf>,
@@ -231,6 +234,7 @@ impl Controller {
             out_dir: None,
             job: None,
             fmt_override: None,
+            edit: None,
             job_kind: "",
             show: None,
             temp_dirs: vec![],
@@ -589,6 +593,9 @@ impl Controller {
         on!(on_job_close, job_close);
         on!(on_job_show, job_show);
         on!(on_reset_settings, reset_settings);
+        on!(on_archive_add, archive_add);
+        on!(on_archive_delete, archive_delete);
+        on!(on_delete_confirmed, delete_confirmed);
         on!(on_export_settings, export_settings);
         on!(on_import_settings, import_settings);
         ui.on_new_window(|| spawn_window(&[]));
@@ -673,6 +680,10 @@ impl Controller {
         let single_archive = files.len() == 1 && files[0].is_file() && Format::detect(&files[0]).is_some();
         match mode {
             Mode::Empty if single_archive => self.load_archive(files[0].clone(), None),
+            Mode::Archive if !single_archive && self.st().fmt.can_modify() => {
+                // an archive that can be changed takes the files in, into the folder being shown
+                self.add_into_archive(files);
+            }
             Mode::Archive => {
                 // this window belongs to its archive: the new files get a window of their own
                 if single_archive {
@@ -801,6 +812,12 @@ impl Controller {
                 self.st().password = Some(t);
                 self.test_archive();
             }
+            Pending::Edit => {
+                self.st().password = Some(t);
+                if let Some((a, r)) = self.st().edit.take() {
+                    self.modify(a, r);
+                }
+            }
             Pending::None => {}
         }
     }
@@ -821,6 +838,7 @@ impl Controller {
         ui.set_archive_name(ss(file_name(&s.path)));
         ui.set_archive_format(ss(s.fmt.label()));
         ui.set_archive_locked(s.listing.encrypted || s.password.is_some());
+        ui.set_can_modify(s.fmt.can_modify());
         ui.set_archive_meta(ss(meta));
         drop(s);
         self.refresh_dest();
@@ -955,10 +973,12 @@ impl Controller {
         } else {
             format!("{} selected · {} files · {}", s.sel.len(), sel_n, format_size(sel_size))
         };
+        let has_sel = !s.sel.is_empty();
         drop(s);
         ui.set_rows(ModelRc::new(VecModel::from(rows)));
         ui.set_crumbs(ModelRc::new(VecModel::from(crumbs)));
         ui.set_selection_text(ss(text));
+        ui.set_has_selection(has_sel);
     }
 
     fn row_clicked(&self, i: usize, ctrl: bool, shift: bool) {
@@ -1195,6 +1215,7 @@ impl Controller {
                 ui.set_job_title(ss(match kind {
                     "create" => "Archive created",
                     "test" => "Test finished",
+                    "modify" => "Archive updated",
                     _ => "Extracted",
                 }));
                 ui.set_job_result(ss(out.text));
@@ -1215,6 +1236,20 @@ impl Controller {
                         reveal(&p);
                     }
                 }
+                if kind == "modify" {
+                    // show what the archive holds now, in the same folder
+                    let (path, pw, cwd) = {
+                        let mut s = self.st();
+                        s.edit = None;
+                        (s.path.clone(), s.password.clone(), s.cwd.clone())
+                    };
+                    self.load_archive(path, pw);
+                    let exists = cwd.is_empty() || self.st().listing.entries.iter().any(|e| e.is_dir && e.path == cwd);
+                    if exists {
+                        self.st().cwd = cwd;
+                        self.refresh_view();
+                    }
+                }
             }
             Err(e) if archive::is_cancel(&e) => {
                 ui.set_job("idle".into());
@@ -1228,7 +1263,11 @@ impl Controller {
                     {
                         let mut s = self.st();
                         s.password = None;
-                        s.pending = if kind == "test" { Pending::Test } else { Pending::Extract };
+                        s.pending = match kind {
+                            "test" => Pending::Test,
+                            "modify" => Pending::Edit,
+                            _ => Pending::Extract,
+                        };
                     }
                     self.toast("That password didn't work");
                     self.play("unavailable");
@@ -1289,6 +1328,67 @@ impl Controller {
                 text.push_str(&format!(" · {} skipped", s.skipped));
             }
             Ok(JobOut { text, show: Some(show) })
+        });
+    }
+
+    // ------------------------------------------------------------------------------------------ changing an archive
+
+    fn archive_add(&self) {
+        if !self.st().fmt.can_modify() {
+            return;
+        }
+        if let Some(f) = rfd::FileDialog::new().set_title("Add to the archive").pick_files() {
+            self.add_into_archive(f);
+        }
+    }
+
+    fn add_into_archive(&self, files: Vec<PathBuf>) {
+        let cwd = self.st().cwd.clone();
+        self.modify(files.into_iter().map(|f| (f, cwd.clone())).collect(), vec![]);
+    }
+
+    fn archive_delete(&self) {
+        let (n, can) = {
+            let s = self.st();
+            (s.sel.len(), s.fmt.can_modify())
+        };
+        if n == 0 || !can {
+            return;
+        }
+        let ui = self.ui();
+        ui.set_delete_text(ss(if n == 1 { "Delete 1 item from the archive?".to_string() } else { format!("Delete {} items from the archive?", n) }));
+        ui.set_ask_delete(true);
+        self.play("dropdown");
+    }
+
+    fn delete_confirmed(&self) {
+        let sel: Vec<String> = self.st().sel.iter().cloned().collect();
+        self.modify(vec![], sel);
+    }
+
+    fn modify(&self, add: Vec<(PathBuf, String)>, remove: Vec<String>) {
+        let (src, fmt, pw, level, locked) = {
+            let s = self.st();
+            if s.mode != Mode::Archive || !s.fmt.can_modify() || s.job.is_some() {
+                return;
+            }
+            (s.path.clone(), s.fmt, s.password.clone(), Level::from_index(s.cfg.level), s.listing.encrypted)
+        };
+        if add.is_empty() && remove.is_empty() {
+            return;
+        }
+        if locked && pw.is_none() {
+            let mut s = self.st();
+            s.edit = Some((add, remove));
+            s.pending = Pending::Edit;
+            drop(s);
+            self.ask_password();
+            return;
+        }
+        self.st().edit = Some((add.clone(), remove.clone()));
+        self.run_job("modify", "Updating", &file_name(&src), move |ctl, prog| {
+            let s = archive::modify(&src, fmt, pw.as_deref(), level, &add, &remove, ctl, prog)?;
+            Ok(JobOut { text: format!("{} files · {}", s.files, format_size(s.bytes)), show: None })
         });
     }
 
