@@ -306,11 +306,20 @@ export component App inherits Window {
                         }
                     }
                 }
-                Text {
-                    text: @tr("ZIP · 7Z · TAR · GZ · XZ · BZ2 · ZST");
-                    color: Theme.faint;
-                    font-size: 12.5px;
-                    horizontal-alignment: center;
+                VerticalLayout {
+                    spacing: 4px;
+                    Text {
+                        text: @tr("ZIP · 7Z · RAR · TAR · GZ · XZ · BZ2 · ZST · CAB · ISO · LZH · ARJ · ACE");
+                        color: Theme.faint;
+                        font-size: 12.5px;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: @tr("With 7-Zip installed: DMG · WIM · VHD · SquashFS · RPM · DEB · CPIO · MSI");
+                        color: Theme.faint;
+                        font-size: 12.5px;
+                        horizontal-alignment: center;
+                    }
                 }
             }
         }

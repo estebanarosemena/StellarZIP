@@ -704,7 +704,7 @@ impl Controller {
                 self.refresh_meta();
             }
             Err(e) => {
-                if fmt == Format::SevenZ && password.is_none() {
+                if fmt.may_hide_names() && password.is_none() && e.to_lowercase().contains("password") || (fmt == Format::SevenZ || matches!(fmt, Format::Legacy(_))) && password.is_none() {
                     // a 7z with its names hidden asks for the password before it can even be listed
                     {
                         let mut s = self.st();
@@ -714,8 +714,14 @@ impl Controller {
                     }
                     self.ask_password();
                 } else {
-                    self.toast(&format!("Couldn't open it: {}", e));
-                    self.play("error");
+                    if e == crate::external::MISSING {
+                        // not an error of the file: the person needs to know what to install
+                        self.toast("This format needs 7-Zip. Install it from 7-zip.org");
+                        self.play("unavailable");
+                    } else {
+                        self.toast(&format!("Couldn't open it: {}", e));
+                        self.play("error");
+                    }
                 }
             }
         }

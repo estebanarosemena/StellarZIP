@@ -4,6 +4,9 @@ mod archive;
 mod settings;
 mod sound;
 mod controller;
+mod external;
+mod iso;
+mod legacy;
 
 use archive::Format;
 use slint::winit_030::{winit, EventResult, WinitWindowAccessor};

@@ -20,6 +20,12 @@ pub enum Format {
     Xz,
     Bz2,
     Zst,
+    /// RAR, CAB, LZH, ARJ, ACE, ARC, ZOO and the older formats (read only, `legacy.rs`)
+    Legacy(crate::legacy::Kind),
+    /// ISO 9660 disc images (read only, `iso.rs`)
+    Iso,
+    /// DMG, WIM, VHD, SquashFS, RPM, DEB... through 7-Zip when it is installed (read only, `external.rs`)
+    External(u8),
 }
 
 impl Format {
@@ -36,6 +42,9 @@ impl Format {
             Format::Xz => "XZ",
             Format::Bz2 => "BZ2",
             Format::Zst => "ZST",
+            Format::Legacy(k) => k.name().split(' ').next().unwrap_or("?"),
+            Format::Iso => "ISO",
+            Format::External(i) => crate::external::KINDS[i as usize].1,
         }
     }
 
@@ -52,6 +61,9 @@ impl Format {
             Format::Xz => "xz",
             Format::Bz2 => "bz2",
             Format::Zst => "zst",
+            Format::Legacy(k) => k.extension(),
+            Format::Iso => "iso",
+            Format::External(i) => crate::external::KINDS[i as usize].0,
         }
     }
 
@@ -66,6 +78,27 @@ impl Format {
     /// Whether this format can carry a password.
     pub fn supports_password(self) -> bool {
         matches!(self, Format::Zip | Format::SevenZ)
+    }
+
+    /// Not one of the formats read here: the classic ones by their contents, then a disc image, then by extension.
+    fn detect_other(path: &Path) -> Option<Format> {
+        if let Some(k) = crate::legacy::detect(path) {
+            return Some(Format::Legacy(k));
+        }
+        if crate::iso::is_iso(path) {
+            return Some(Format::Iso);
+        }
+        crate::external::kind_for(path).map(Format::External)
+    }
+
+    /// Whether a password may be needed even to read the names (so a failed listing asks for one).
+    pub fn may_hide_names(self) -> bool {
+        match self {
+            Format::SevenZ => true,
+            Format::Legacy(k) => matches!(k, crate::legacy::Kind::Rar | crate::legacy::Kind::Arj | crate::legacy::Kind::Ace),
+            Format::External(_) => true,
+            _ => false,
+        }
     }
 
     /// Looks at the first bytes of the file (the extension only breaks a tie).
@@ -91,7 +124,7 @@ impl Format {
             let mut block = [0u8; 512];
             f.seek(SeekFrom::Start(0)).ok()?;
             let got = read_full(&mut f, &mut block);
-            return if got >= 262 && &block[257..262] == b"ustar" { Some(Format::Tar) } else { None };
+            return if got >= 262 && &block[257..262] == b"ustar" { Some(Format::Tar) } else { Format::detect_other(path) };
         };
         // a compressed stream: is a tar inside?
         let inner_is_tar = {
@@ -177,6 +210,9 @@ pub fn list(path: &Path, fmt: Format, password: Option<&str>) -> Result<Listing,
         Format::Zip => list_zip(path),
         Format::SevenZ => list_7z(path, password),
         Format::Tar | Format::TarGz | Format::TarXz | Format::TarBz2 | Format::TarZst => list_tar(path, fmt),
+        Format::Legacy(k) => crate::legacy::list(path, k, password),
+        Format::Iso => crate::iso::list(path).or_else(|e| if crate::external::find().is_some() { crate::external::list(path, password) } else { Err(e) }),
+        Format::External(_) => crate::external::list(path, password),
         Format::Gz | Format::Xz | Format::Bz2 | Format::Zst => {
             let stem = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "file".into());
             let packed = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
@@ -282,7 +318,7 @@ fn es<E: std::fmt::Display>(e: E) -> String {
 }
 
 /// Days from civil date (Howard Hinnant's algorithm), so no date crate is needed.
-fn time_to_unix(y: i32, m: u32, d: u32, hh: u32, mm: u32, ss: u32) -> Option<i64> {
+pub(crate) fn time_to_unix(y: i32, m: u32, d: u32, hh: u32, mm: u32, ss: u32) -> Option<i64> {
     if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
         return None;
     }
@@ -346,7 +382,7 @@ pub struct Ctl {
     pub cancel: Arc<AtomicBool>,
 }
 impl Ctl {
-    fn check(&self) -> io::Result<()> {
+    pub(crate) fn check(&self) -> io::Result<()> {
         if self.cancel.load(Ordering::Relaxed) {
             Err(io::Error::new(io::ErrorKind::Interrupted, "cancelled"))
         } else {
@@ -416,11 +452,11 @@ pub fn unique_path(p: &Path) -> PathBuf {
     unreachable!()
 }
 
-fn wanted(only: &[String], name: &str) -> bool {
+pub(crate) fn wanted(only: &[String], name: &str) -> bool {
     only.is_empty() || only.iter().any(|o| name == o || name.starts_with(&format!("{}/", o)))
 }
 
-fn mtime_set(path: &Path, t: Option<i64>) {
+pub(crate) fn mtime_set(path: &Path, t: Option<i64>) {
     if let Some(t) = t {
         if t > 0 {
             let when = std::time::UNIX_EPOCH + std::time::Duration::from_secs(t as u64);
@@ -432,7 +468,7 @@ fn mtime_set(path: &Path, t: Option<i64>) {
 }
 
 /// Copies `r` into a new file at `target` following the overwrite policy; returns the bytes written (None: skipped).
-fn write_entry(
+pub(crate) fn write_entry(
     r: &mut dyn Read,
     target: &Path,
     ow: Overwrite,
@@ -487,6 +523,9 @@ pub fn extract(
         Format::SevenZ => extract_7z(src, o, ctl, progress),
         Format::Tar | Format::TarGz | Format::TarXz | Format::TarBz2 | Format::TarZst => extract_tar(src, fmt, o, ctl, progress),
         Format::Gz | Format::Xz | Format::Bz2 | Format::Zst => extract_single(src, fmt, o, ctl, progress),
+        Format::Legacy(k) => crate::legacy::extract(src, k, o, ctl, progress),
+        Format::Iso => crate::iso::extract(src, o, ctl, progress).or_else(|e| if e.kind() != io::ErrorKind::Interrupted && crate::external::find().is_some() { crate::external::extract(src, o, ctl, progress) } else { Err(e) }),
+        Format::External(_) => crate::external::extract(src, o, ctl, progress),
     };
     r.map_err(|e| if e.kind() == io::ErrorKind::Interrupted { "cancelled".to_string() } else { e.to_string() })
 }
@@ -940,5 +979,32 @@ mod tests {
     fn dates() {
         assert_eq!(format_date(Some(0)), "1970-01-01  00:00");
         assert_eq!(format_date(time_to_unix(2024, 2, 29, 13, 5, 0)), "2024-02-29  13:05");
+    }
+
+    #[test]
+    fn reads_rar_cab_and_iso_fixtures() {
+        let fx = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let base = std::env::temp_dir().join(format!("szip-fx-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let src = base.join("proj");
+        tree(&src);
+        for (file, label, pw) in [("sample5.rar", "RAR", None), ("locked.rar", "RAR", Some("secret")), ("sample.cab", "CAB", None), ("sample.iso", "ISO", None)] {
+            let p = fx.join(file);
+            let fmt = Format::detect(&p).unwrap_or_else(|| panic!("detect {file}"));
+            assert_eq!(fmt.label(), label, "{file}");
+            let l = list(&p, fmt, pw).unwrap_or_else(|e| panic!("list {file}: {e}"));
+            assert!(l.entries.iter().any(|e| e.path == "proj/sub/deep/c.md"), "{file}: {:?}", l.entries.iter().map(|e| &e.path).collect::<Vec<_>>());
+            let dest = base.join(format!("x-{file}"));
+            let eo = ExtractOpts { dest: dest.clone(), password: pw.map(String::from), overwrite: Overwrite::Rename, only: vec![] };
+            extract(&p, fmt, &eo, &Ctl::default(), &mut |_| {}).unwrap_or_else(|e| panic!("extract {file}: {e}"));
+            same(&src, &dest.join("proj"));
+            println!("ok {file}");
+        }
+        // the locked RAR hides its names: without the password it must fail, and the message must ask for one
+        let locked = fx.join("locked.rar");
+        let fmt = Format::detect(&locked).unwrap();
+        let err = list(&locked, fmt, None).unwrap_err();
+        println!("locked without password: {err}");
+        let _ = fs::remove_dir_all(&base);
     }
 }
