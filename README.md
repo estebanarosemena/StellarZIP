@@ -165,8 +165,8 @@ tools/             scripts that draw the icon
 
 - [x] RAR, CAB, ISO and the classic read-only formats; DMG and others through 7-Zip
 - [ ] Split archives (`.part1.rar`, `.7z.001`)
-- [ ] Add to and delete from an existing archive
-- [ ] Split archives and a recovery record
+- [x] Add to and delete from an existing ZIP, 7Z or TAR archive
+- [ ] Making split archives, and a recovery record
 - [x] Windows installer, portable build, file associations and the classic right-click menu
 - [ ] The Windows 11 right-click menu (it needs a signed package) and code signing
 - [ ] macOS and Linux packages
